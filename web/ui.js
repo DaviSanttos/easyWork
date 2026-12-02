@@ -100,6 +100,129 @@ export async function copyText(text) {
   try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
 }
 
+// --- menu ⋯ de acoes de linha (botoes ocultos + menu flutuante) ----------
+let actMenuEl = null;
+let actOpenCell = null;
+let actTimer = null;
+
+function ensureActMenu() {
+  if (actMenuEl) return actMenuEl;
+  actMenuEl = h("div", { class: "act-menu", role: "menu" });
+  actMenuEl.addEventListener("mouseenter", () => clearTimeout(actTimer));
+  actMenuEl.addEventListener("mouseleave", scheduleCloseActMenu);
+  document.body.append(actMenuEl);
+  return actMenuEl;
+}
+
+function closeActMenu() {
+  clearTimeout(actTimer);
+  if (actMenuEl) actMenuEl.classList.remove("open");
+  if (actOpenCell) actOpenCell.closest("tr")?.classList.remove("act-open");
+  actOpenCell = null;
+}
+
+function scheduleCloseActMenu() {
+  clearTimeout(actTimer);
+  actTimer = setTimeout(closeActMenu, 220);
+}
+
+function visibleActionButtons(btns) {
+  return [...btns.querySelectorAll("button")].filter((b) => !b.disabled);
+}
+
+function openActMenu(cell, headText) {
+  clearTimeout(actTimer);
+  if (actOpenCell === cell) return;
+  closeActMenu();
+  const src = cell.querySelector(".btns");
+  const trig = cell.querySelector(".act-trigger");
+  if (!src || !trig) return;
+  const btns = visibleActionButtons(src);
+  if (!btns.length) return;
+
+  const menu = ensureActMenu();
+  fill(menu);
+  if (headText) menu.append(h("div", { class: "act-head" }, headText));
+  for (const b of btns) {
+    menu.append(h("button", {
+      type: "button",
+      class: `act-item${b.classList.contains("primary") ? " is-primary" : ""}`,
+      role: "menuitem",
+      onclick: () => { closeActMenu(); b.click(); },
+    }, h("span", null, b.textContent.trim()), h("span", { class: "act-via" }, b.dataset.via || "")));
+  }
+
+  menu.style.visibility = "hidden";
+  menu.classList.add("open");
+  const r = trig.getBoundingClientRect();
+  const w = menu.offsetWidth;
+  const hgt = menu.offsetHeight;
+  let left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8));
+  let top = r.bottom + 4;
+  if (top + hgt > window.innerHeight - 8) top = Math.max(8, r.top - hgt - 4);
+  menu.style.left = `${left}px`;
+  menu.style.top = `${top}px`;
+  menu.style.visibility = "";
+  actOpenCell = cell;
+  cell.closest("tr")?.classList.add("act-open");
+}
+
+function wireActCell(cell, headText) {
+  const btns = cell.querySelector(".btns");
+  const trig = cell.querySelector(".act-trigger");
+  if (!btns || !trig) return;
+
+  const refresh = () => {
+    const n = visibleActionButtons(btns).length;
+    trig.disabled = n === 0;
+    trig.classList.toggle("empty", n === 0);
+    trig.replaceChildren(
+      n ? h("span", { class: "act-dots" }, "⋯") : h("span", { class: "act-dots" }, "—"),
+      n ? h("span", { class: "act-count" }, String(n)) : null,
+    );
+    trig.title = n
+      ? `${n} ${n === 1 ? "acao disponivel" : "acoes disponiveis"}`
+      : "Nenhuma acao disponivel";
+  };
+  refresh();
+  new MutationObserver(refresh).observe(btns, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "class"] });
+
+  cell.addEventListener("mouseenter", () => openActMenu(cell, headText));
+  cell.addEventListener("mouseleave", scheduleCloseActMenu);
+  trig.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (actOpenCell === cell) closeActMenu();
+    else openActMenu(cell, headText);
+  });
+}
+
+if (typeof document !== "undefined") {
+  document.addEventListener("click", (e) => {
+    if (actMenuEl && !actMenuEl.contains(e.target) && !e.target.closest(".act-cell")) closeActMenu();
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeActMenu(); });
+  window.addEventListener("scroll", closeActMenu, true);
+}
+
+/** Celula com gatilho ⋯ e menu de acoes. actions: { label, via, primary?, onClick, disabled? } */
+export function actMenuCell(actions, { head } = {}) {
+  const btns = h("div", { class: "btns act-hidden" }, ...actions.filter(Boolean).map((a) =>
+    h("button", {
+      type: "button",
+      class: a.primary ? "primary" : "",
+      disabled: a.disabled,
+      "data-via": a.via || "",
+      onclick: a.onClick,
+    }, a.label),
+  ));
+  const cell = h("td", { class: "act-cell" },
+    btns,
+    h("button", { type: "button", class: "act-trigger", "aria-haspopup": "menu" }),
+  );
+  wireActCell(cell, head);
+  return cell;
+}
+
 // --- markdown minimo e SEGURO (so DOM, nunca innerHTML) ---
 function imageAllowed(url) {
   try {

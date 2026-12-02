@@ -55,10 +55,6 @@ function sideFoot(ghProblem) {
       class: `side-btn${onPath ? " on" : ""}`,
       onclick: () => { panel.hidden = !panel.hidden; },
     }, "Integracoes", ghProblem ? pill("!", "warn") : null),
-    h("button", {
-      class: "side-btn",
-      onclick: () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"),
-    }, "Alternar tema"),
     h("span", { class: "side-ver" }, `v${view.version}`));
 }
 
