@@ -1,0 +1,17 @@
+{
+  "id": "discord-theme",
+  "name": "Discord Theme",
+  "version": "0.1.0",
+  "description": "Tema escuro no estilo Discord para toda a aplicacao, com barra lateral, cards e acento blurple.",
+  "permissions": [],
+  "config": [],
+  "global": "ui/global.js",
+  "submodules": [
+    {
+      "id": "theme",
+      "name": "Aplicar tema Discord",
+      "defaultOn": false,
+      "permissions": []
+    }
+  ]
+}

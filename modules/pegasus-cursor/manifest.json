@@ -1,0 +1,36 @@
+{
+  "id": "pegasus-cursor",
+  "name": "Pegasus Cursor",
+  "version": "0.1.0",
+  "description": "Cursor personalizado do site inteiro, com cor padrao e Rainbow Mode. A configuracao fica na propria extensao.",
+  "permissions": [],
+  "config": [
+    {
+      "key": "on",
+      "label": "Ativar Pegasus Cursor",
+      "type": "boolean",
+      "default": true
+    },
+    {
+      "key": "color",
+      "label": "Cor padrao",
+      "type": "color",
+      "default": "#e6edf3"
+    },
+    {
+      "key": "rainbow",
+      "label": "Rainbow Mode",
+      "type": "boolean",
+      "default": true
+    }
+  ],
+  "global": "ui/global.js",
+  "submodules": [
+    {
+      "id": "cursor",
+      "name": "Cursor personalizado",
+      "defaultOn": true,
+      "permissions": []
+    }
+  ]
+}

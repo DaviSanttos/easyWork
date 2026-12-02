@@ -1,0 +1,32 @@
+/* Board Sort: cabecalhos ordenaveis da tabela. */
+
+.table th.th-sort {
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.table th.th-sort:hover,
+.table th.th-sort:focus-visible {
+  color: var(--text);
+}
+
+.table th.th-sort.on {
+  color: var(--accent);
+}
+
+.table th.th-sort:focus-visible {
+  outline: 2px solid var(--accent-soft);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.sort-arrow {
+  margin-left: 6px;
+  font-size: 10px;
+  opacity: 0.45;
+}
+
+.table th.th-sort.on .sort-arrow {
+  opacity: 1;
+}

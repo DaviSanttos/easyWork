@@ -1,0 +1,70 @@
+{
+  "id": "perfectview",
+  "name": "perfectView",
+  "version": "0.1.0",
+  "description": "Pacote de melhorias do board: cache, prioridade dos meus itens, ordenacao, cards, BestOrder e busca rapida 4Speed.",
+  "permissions": [
+    "github:read-issues"
+  ],
+  "github_scopes": [
+    "repo"
+  ],
+  "config": [
+    {
+      "key": "org",
+      "label": "4Speed: organizacao para busca de issues (opcional)",
+      "default": ""
+    },
+    {
+      "key": "repo",
+      "label": "4Speed: repositorio padrao para numeros de issue (owner/name)",
+      "default": ""
+    },
+    {
+      "key": "preferViewer",
+      "label": "4Speed: abrir no Issue Viewer quando estiver ligado",
+      "type": "boolean",
+      "default": true
+    }
+  ],
+  "backend": "backend.py",
+  "global": "ui/global.js",
+  "submodules": [
+    {
+      "id": "cache",
+      "name": "Board Cache",
+      "defaultOn": true,
+      "permissions": []
+    },
+    {
+      "id": "priority",
+      "name": "E4EbyE — meus itens primeiro",
+      "defaultOn": true,
+      "permissions": []
+    },
+    {
+      "id": "sort",
+      "name": "Board Sort — ordenar por coluna",
+      "defaultOn": true,
+      "permissions": []
+    },
+    {
+      "id": "cards",
+      "name": "Card View",
+      "defaultOn": true,
+      "permissions": []
+    },
+    {
+      "id": "order",
+      "name": "BestOrder — ordenar por Status",
+      "defaultOn": true,
+      "permissions": []
+    },
+    {
+      "id": "search",
+      "name": "4Speed — busca rapida (Ctrl+K)",
+      "defaultOn": true,
+      "permissions": []
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "id": "issue-viewer",
+  "name": "Issue Viewer",
+  "version": "0.1.0",
+  "description": "Abre a issue num painel lateral com status, labels, assignees, reviewers, PRs, branches, comentarios e historico.",
+  "permissions": [
+    "github:read-issues"
+  ],
+  "github_scopes": [
+    "repo"
+  ],
+  "config": [
+    {
+      "key": "org",
+      "label": "Limitar a organizacao (opcional)",
+      "default": ""
+    }
+  ],
+  "backend": "backend.py",
+  "global": "ui/viewer.js",
+  "submodules": [
+    {
+      "id": "viewer",
+      "name": "Painel lateral da issue",
+      "defaultOn": true,
+      "permissions": [
+        "github:read-issues"
+      ]
+    }
+  ]
+}

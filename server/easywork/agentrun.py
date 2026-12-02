@@ -135,6 +135,51 @@ class RunStore:
         threading.Thread(target=self._worker, args=(run["id"], cmd, cwd), daemon=True).start()
         return dict(run)
 
+    def start_external(self, *, kind: str, key: str, label: str,
+                       worker, meta: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Roda `worker(run_id) -> str` numa thread, sem subprocesso (ex.: API de IA)."""
+        with self._lock:
+            running = [r for r in self._runs.values() if r["status"] == "running"]
+            if any(r["key"] == key and r["kind"] == kind for r in running):
+                raise ValueError("Ja existe uma revisao rodando para este item.")
+            if len(running) >= MAX_CONCURRENT:
+                raise ValueError(f"Ha {len(running)} execucoes em andamento. Espere uma terminar.")
+            run = {
+                "id": uuid.uuid4().hex[:12], "kind": kind, "key": key, "label": label,
+                "status": "running", "started": time.time(), "ended": None,
+                "progress": [], "result": None, "error": None, "cost": None,
+                "meta": {**(meta or {}), "external": True},
+            }
+            self._runs[run["id"]] = run
+        self._save(run)
+        threading.Thread(target=self._external_worker, args=(run["id"], worker), daemon=True).start()
+        return dict(run)
+
+    def _external_worker(self, run_id: str, worker) -> None:
+        def on_timeout() -> None:
+            self._external_finish(run_id, "failed", error="Tempo esgotado (15 min).", timed_out=True)
+
+        timer = threading.Timer(TIMEOUT_S, on_timeout)
+        timer.start()
+        try:
+            result = worker(run_id)
+        except Exception as e:  # noqa: BLE001 - a mensagem vai para o run, nao para o log
+            timer.cancel()
+            self._external_finish(run_id, "failed", error=str(e)[:500])
+            return
+        timer.cancel()
+        self._external_finish(run_id, "done", result=str(result or ""))
+
+    def _external_finish(self, run_id: str, status: str, **fields: Any) -> None:
+        """So conclui se o run ainda estiver rodando: cancelamento/timeout vencem."""
+        with self._lock:
+            run = self._runs.get(run_id)
+            if not run or run["status"] != "running":
+                return
+            run.update(status=status, ended=time.time(), **fields)
+            snapshot = dict(run)
+        self._save(snapshot)
+
     def _update(self, run_id: str, **fields: Any) -> None:
         with self._lock:
             self._runs[run_id].update(fields)
@@ -213,12 +258,20 @@ class RunStore:
                 pass
 
     def cancel(self, run_id: str) -> bool:
+        snapshot = None
         with self._lock:
             run = self._runs.get(run_id)
             if not run or run["status"] != "running":
                 return False
             run["cancelled"] = True
-        self._kill(run_id)
+            if (run.get("meta") or {}).get("external"):
+                # Sem subprocesso para matar: conclui agora e ignora o retorno tardio da thread.
+                run.update(status="cancelled", ended=time.time())
+                snapshot = dict(run)
+        if snapshot is not None:
+            self._save(snapshot)
+        else:
+            self._kill(run_id)
         return True
 
     def update_meta(self, run_id: str, **meta: Any) -> None:

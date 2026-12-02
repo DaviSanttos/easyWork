@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import mimetypes
+import os
 import re
 import shutil
 import sys
@@ -35,6 +36,34 @@ class Route:
     sub: str  # submodulo dono da rota (so responde se ligado)
 
 
+def _has_secret_value(f: dict[str, Any], cfg: dict[str, Any]) -> bool:
+    if cfg.get(f["key"]):
+        return True
+    env = f.get("env")
+    return bool(env and os.environ.get(str(env)))
+
+
+def _config_item(f: dict[str, Any], cfg: dict[str, Any]) -> dict[str, Any]:
+    """Campo de config para o navegador; segredo nunca leva o valor real."""
+    if f.get("secret"):
+        env = bool(f.get("env") and os.environ.get(str(f["env"])))
+        return {
+            "key": f["key"], "label": f.get("label", f["key"]),
+            "type": "password", "secret": True, "value": "",
+            "has_value": _has_secret_value(f, cfg), "env": env,
+        }
+    return {**f, "value": cfg.get(f["key"])}
+
+
+def _config_values(m: registry.Module) -> dict[str, Any]:
+    cfg = registry.get_config(m)
+    out: dict[str, Any] = {}
+    for f in m.config:
+        # Segredo sai sempre vazio; vazio no PUT significa "manter".
+        out[f["key"]] = "" if f.get("secret") else cfg.get(f["key"])
+    return out
+
+
 class Core:
     """Estado compartilhado do processo (modulos, cliente GitHub via gh)."""
 
@@ -44,6 +73,7 @@ class Core:
         self.runs = runs or agentrun.RunStore()
         self.drafts = ReviewDrafts(self.github)
         self.modules_dir = modules_dir
+        self.services: dict[str, object] = {}
         self.reload()
 
     def reload(self) -> None:
@@ -58,9 +88,12 @@ class Core:
             spec.loader.exec_module(mod)  # type: ignore[union-attr]
             ctx = SimpleNamespace(
                 module_id=m.id,
+                module=m,
+                modules_dir=self.modules_dir,
                 github=self.github,
                 runs=self.runs,
                 drafts=self.drafts,
+                services=self.services,
                 config=lambda m=m: registry.get_config(m),
                 ApiError=ApiError,
             )
@@ -82,15 +115,23 @@ class Core:
         for m in self.modules.values():
             missing = [s for s in m.github_scopes if gh.get("ok") and s not in scopes]
             cli_missing = [c for c in m.cli if not (agentrun.claude_bin() if c == "claude" else shutil.which(c))]
+            cfg = registry.get_config(m)
+            enabled = registry.module_enabled(m, on)
+            global_rel = m.raw.get("global")
+            global_url = None
+            if (enabled and isinstance(global_rel, str) and global_rel.startswith("ui/")
+                    and ".." not in global_rel and GLOBAL_RE.match(global_rel)):
+                global_url = f"/modules/{m.id}/{global_rel}"
             out.append({
                 "id": m.id, "name": m.name, "version": m.version,
-                "description": m.description, "enabled": registry.module_enabled(m, on),
+                "description": m.description, "enabled": enabled,
+                "global": global_url,
                 "permissions": m.permissions,
                 "github_scopes": m.github_scopes,
                 "gh_missing": missing,
                 "gh_fix": fix_for_scopes(missing) if missing else None,
                 "cli": m.cli, "cli_missing": cli_missing,
-                "config": [{**f, "value": registry.get_config(m).get(f["key"])} for f in m.config],
+                "config": [_config_item(f, cfg) for f in m.config],
                 "submodules": [{
                     "id": s.id, "unit": m.unit(s), "name": s.name,
                     "enabled": m.unit(s) in on, "requires": s.requires,
@@ -108,6 +149,7 @@ class Core:
 
 
 NAME_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+GLOBAL_RE = re.compile(r"^ui/[A-Za-z0-9_./-]+\.js$")
 
 
 def make_handler(core: Core, port_getter: Callable[[], int]):
@@ -127,7 +169,7 @@ def make_handler(core: Core, port_getter: Callable[[], int]):
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header(
                 "Content-Security-Policy",
-                "default-src 'self'; img-src 'self' https://avatars.githubusercontent.com data:; "
+                "default-src 'self'; img-src 'self' https://avatars.githubusercontent.com https://*.githubusercontent.com https://github.com data:; "
                 "style-src 'self'; script-src 'self'; frame-ancestors 'none'",
             )
             self.end_headers()
@@ -219,9 +261,10 @@ def make_handler(core: Core, port_getter: Callable[[], int]):
             if len(parts) == 3 and parts[0] == "modules" and parts[2] == "config":
                 m = self._module(parts[1])
                 if method == "GET":
-                    return registry.get_config(m)
+                    return _config_values(m)
                 if method == "PUT":
-                    return registry.set_config(m, self._body())
+                    registry.set_config(m, self._body())
+                    return _config_values(m)
             if parts == ["github", "status"] and method == "GET":
                 return core.gh_status(refresh=query.get("refresh", ["0"])[0] == "1")
             if len(parts) >= 3 and parts[0] == "m":

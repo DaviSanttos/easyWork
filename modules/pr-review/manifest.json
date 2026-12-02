@@ -10,7 +10,8 @@
     { "key": "org", "label": "Limitar a organizacao (opcional)", "default": "" },
     { "key": "days", "label": "Mostrar PRs atualizados nos ultimos N dias (0 = sem limite)", "type": "number", "default": 30 },
     { "key": "skill", "label": "Skill de review (pasta em ~/.claude/skills)", "default": "pr-review" },
-    { "key": "model", "label": "Modelo do claude (vazio = o seu padrao)" }
+    { "key": "model", "label": "Modelo do claude (vazio = o seu padrao)" },
+    { "key": "provider", "label": "Provedor de IA: auto | claude | ai-providers", "default": "auto" }
   ],
   "backend": "backend.py",
   "submodules": [

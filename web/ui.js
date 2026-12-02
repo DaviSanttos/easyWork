@@ -101,14 +101,60 @@ export async function copyText(text) {
 }
 
 // --- markdown minimo e SEGURO (so DOM, nunca innerHTML) ---
+function imageAllowed(url) {
+  try {
+    const u = new URL(url);
+    if (u.protocol !== "https:") return false;
+    const host = u.hostname.toLowerCase();
+    return host === "github.com" || host === "githubusercontent.com" || host.endsWith(".githubusercontent.com");
+  } catch {
+    return false;
+  }
+}
+
+function imageToken(tok) {
+  const m = tok.match(/^!\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)$/);
+  if (!m) return null;
+  const [, alt, url] = m;
+  if (imageAllowed(url)) {
+    return h("img", { src: url, alt, loading: "lazy", referrerpolicy: "no-referrer" });
+  }
+  // Imagem fora da allowlist vira link (https) ou texto; nunca vira <img>.
+  return url.startsWith("https:")
+    ? h("a", { href: url, target: "_blank", rel: "noopener" }, alt || url)
+    : (alt || url);
+}
+
+function htmlAttr(tag, name) {
+  const re = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, "i");
+  const m = tag.match(re);
+  if (!m) return "";
+  return String(m[1] ?? m[2] ?? m[3] ?? "").replace(/&amp;/g, "&");
+}
+
+/** <img ...> cru vindo do GitHub: extrai apenas src/alt e valida o host. */
+function htmlImageToken(tag) {
+  const src = htmlAttr(tag, "src");
+  if (!src) return null;
+  const alt = htmlAttr(tag, "alt");
+  if (imageAllowed(src)) {
+    return h("img", { src, alt, loading: "lazy", referrerpolicy: "no-referrer" });
+  }
+  return src.startsWith("https:")
+    ? h("a", { href: src, target: "_blank", rel: "noopener" }, alt || src)
+    : (alt || src);
+}
+
 function inline(text) {
   const out = [];
-  const re = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^)\s]+\))/g;
+  const re = /(<img\b[^>]*>|!\[[^\]]*\]\((?:https?:\/\/)[^)\s]+\)|\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^)\s]+\))/gi;
   let last = 0, m;
   while ((m = re.exec(text))) {
     if (m.index > last) out.push(text.slice(last, m.index));
     const tok = m[0];
-    if (tok.startsWith("**")) out.push(h("strong", null, tok.slice(2, -2)));
+    if (/^<img\b/i.test(tok)) { const img = htmlImageToken(tok); if (img != null) out.push(img); }
+    else if (tok.startsWith("![")) { const img = imageToken(tok); if (img != null) out.push(img); }
+    else if (tok.startsWith("**")) out.push(h("strong", null, tok.slice(2, -2)));
     else if (tok.startsWith("`")) out.push(h("code", null, tok.slice(1, -1)));
     else { const mm = tok.match(/^\[([^\]]+)\]\((.+)\)$/); out.push(h("a", { href: mm[2], target: "_blank", rel: "noopener" }, mm[1])); }
     last = m.index + tok.length;

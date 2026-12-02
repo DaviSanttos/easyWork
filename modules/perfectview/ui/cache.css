@@ -1,0 +1,47 @@
+/* Board Cache: barra de atualizacao e estados do cache. */
+
+.board-meta {
+  margin: 2px 0 10px;
+  min-height: 20px;
+}
+
+.board-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.board-mine:empty,
+.board-notice:empty {
+  display: none;
+}
+
+.refresh-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  display: inline-block;
+  background: var(--muted);
+}
+
+.refresh-dot.on {
+  background: var(--ok);
+  box-shadow: 0 0 0 3px var(--ok-soft);
+}
+
+.refresh-dot.busy {
+  background: var(--warn);
+  animation: board-pulse 1s ease-in-out infinite;
+}
+
+@keyframes board-pulse {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .refresh-dot.busy { animation: none; }
+}
