@@ -20,6 +20,14 @@ function withinDays(pr, days) {
   return new Date(pr.updated_at).getTime() >= cut;
 }
 
+/** Logins dos autores na fila (API ou extraido dos PRs carregados). */
+function uniqueAuthors(data) {
+  if (data.authors?.length) return data.authors;
+  return [...new Set([...(data.requested || []), ...(data.reviewed || [])]
+    .map((p) => p.author)
+    .filter(Boolean))].sort((a, b) => a.localeCompare(b));
+}
+
 function windowPicker(ctx, days, reload) {
   const { h } = ctx;
   const choices = DAY_CHOICES.includes(days) ? DAY_CHOICES : [...DAY_CHOICES, days].sort((a, b) => (a || 1e9) - (b || 1e9));
@@ -61,6 +69,8 @@ async function mountQueue(el, ctx) {
   } catch (err) { el.replaceChildren(ctx.errorView(err)); return; }
 
   const days = data.days;
+  const authors = uniqueAuthors(data);
+  const author = data.author || "";
   const requested = (data.requested || []).filter((pr) => withinDays(pr, days));
   const reviewed = data.reviewed || [];
 
@@ -137,7 +147,7 @@ async function mountQueue(el, ctx) {
       h("div", { class: "crumb" }, "EasyWork / Revisoes"),
       h("div", { class: "row" }, h("h1", null, "Pedidos de review"), h("span", { class: "spacer" }),
         windowPicker(ctx, days, () => mount(el, ctx)),
-        authorPicker(ctx, data.authors || [], data.author || "", () => mount(el, ctx)),
+        authorPicker(ctx, authors, author, () => mount(el, ctx)),
         h("a", { href: "/modules/pr-review" }, "Configurar"),
         h("button", { onclick: () => mount(el, ctx) }, "Atualizar")),
       h("div", { class: "muted" }, "Lista PRs abertos em que o GitHub pede a sua review (review-requested). Nao inclui PRs de outras pessoas onde voce nao foi adicionado como revisor."),
