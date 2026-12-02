@@ -1,0 +1,18 @@
+{
+  "id": "hello",
+  "name": "Hello (template)",
+  "version": "0.0.0",
+  "description": "Exemplo minimo. Copie para modules/<seu-id>/ e renomeie o id.",
+  "permissions": [],
+  "config": [],
+  "backend": "backend.py",
+  "submodules": [
+    {
+      "id": "page",
+      "name": "Pagina de exemplo",
+      "defaultOn": false,
+      "permissions": [],
+      "nav": { "label": "Hello", "path": "/hello", "group": "Exemplos" }
+    }
+  ]
+}

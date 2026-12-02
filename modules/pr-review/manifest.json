@@ -1,0 +1,40 @@
+{
+  "id": "pr-review",
+  "name": "Revisao de PR",
+  "version": "0.2.0",
+  "description": "Fila de PRs que pedem a sua review, com acao para rodar a sua skill de review e revisar as RCs antes de qualquer coisa ir para o GitHub.",
+  "permissions": ["github:read-prs"],
+  "github_scopes": ["repo", "read:org"],
+  "cli": ["claude"],
+  "config": [
+    { "key": "org", "label": "Limitar a organizacao (opcional)", "default": "" },
+    { "key": "days", "label": "Mostrar PRs atualizados nos ultimos N dias (0 = sem limite)", "type": "number", "default": 30 },
+    { "key": "skill", "label": "Skill de review (pasta em ~/.claude/skills)", "default": "pr-review" },
+    { "key": "model", "label": "Modelo do claude (vazio = o seu padrao)" }
+  ],
+  "backend": "backend.py",
+  "submodules": [
+    {
+      "id": "queue",
+      "name": "Pedidos de review",
+      "defaultOn": true,
+      "permissions": ["github:read-prs"],
+      "nav": { "label": "Pedidos de review", "path": "/reviews", "group": "Revisoes" }
+    },
+    {
+      "id": "draft",
+      "name": "Revisar com a minha skill",
+      "defaultOn": true,
+      "requires": ["pr-review.queue"],
+      "permissions": ["agent:run"]
+    },
+    {
+      "id": "pending",
+      "name": "Criar review pendente no GitHub",
+      "defaultOn": false,
+      "requires": ["pr-review.draft"],
+      "permissions": ["github:review-pending"],
+      "sensitive": ["github:review-pending"]
+    }
+  ]
+}

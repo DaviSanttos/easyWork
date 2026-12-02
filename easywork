@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Sobe o EasyWork em http://127.0.0.1:${EASYWORK_PORT:-8787}
+DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+export PYTHONPATH="$DIR/server${PYTHONPATH:+:$PYTHONPATH}"
+exec python3 -m easywork "$@"

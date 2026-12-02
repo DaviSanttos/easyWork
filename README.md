@@ -1,0 +1,120 @@
+# EasyWork
+
+Cockpit local e modular para desenvolvimento com GitHub: board de Projects, fila de PRs para revisar e agente de leitura que monta rascunho de review — sem guardar credencial e sem publicar nada sem confirmacao.
+
+- Servidor Python (stdlib), UI em JS puro, sem build.
+- Modulos e submodulos ligam/desligam na interface.
+- Tema escuro por padrao.
+
+```bash
+./easywork                  # http://127.0.0.1:8787
+PYTHONPATH=server python3 -m unittest discover -s tests
+```
+
+Licenca [MIT](LICENSE).  
+**Contribuir:** [CONTRIBUTING.md](CONTRIBUTING.md) · **Como o sistema deve ser / nada privado no codigo:** [docs/PRINCIPIOS.md](docs/PRINCIPIOS.md) · **Criar extensao:** [docs/MODULES.md](docs/MODULES.md)
+
+## Requisitos
+
+| Ferramenta | Para que |
+|---|---|
+| Python 3.10+ | servidor e testes |
+| [GitHub CLI](https://cli.github.com/) | GitHub via `gh auth` (sem token no app) |
+| `claude` (opcional) | submodulo **Revisar** do `pr-review` |
+
+```bash
+gh auth login
+gh auth refresh -h github.com -s read:project   # modulos de GitHub Projects
+```
+
+A tela **Conexoes** mostra escopos faltando e o comando para corrigir.
+
+## Primeira execucao
+
+1. `./easywork`
+2. **Conexoes** — confirme `gh` logado.
+3. **Board** — escolha organizacao (lista do `gh`) e Project.
+4. **Pedidos de review** — ajuste janela de dias em **Configurar** ou no seletor do topo.
+
+Estado local (org, project, modulos ligados): `~/.easywork/state.json` — **nao versionar**.
+
+## Onde fica o que
+
+| O que | Onde |
+|---|---|
+| Login GitHub | `gh` (keyring) — o EasyWork nao le nem grava token |
+| Estado | `~/.easywork/state.json` |
+| Execucoes do agente | `~/.easywork/runs/` |
+| Codigo | este repositorio |
+
+Variaveis: `EASYWORK_PORT`, `EASYWORK_HOME`, `EASYWORK_REPOS`, `EASYWORK_SKILLS`, `EASYWORK_CLAUDE` — ver [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Modulos incluidos
+
+### `github-projects`
+
+Views do GitHub Project (tabela ou quadro), filtros por status e responsavel, paginacao.
+
+Config: organizacao + numero do Project. Sem padrao no codigo — cada instalacao escolhe a sua.
+
+### `pr-review`
+
+| Submodulo | Padrao | Funcao |
+|---|---|---|
+| `queue` | ligado | PRs que pedem sua review (janela de dias configuravel) |
+| `draft` | ligado | Roda skill no `claude` (somente leitura), relatorio + RCs como rascunho |
+| `pending` | desligado | Cria review **pendente** no GitHub apos confirmacao |
+
+O agente usa `--permission-mode dontAsk` com allowlist de leitura. Review publicado/aprovado continua no GitHub ("Finish your review").
+
+## Estrutura
+
+```
+easywork                  launcher
+server/easywork/          nucleo (HTTP, registry, gh, agente, ghwrite)
+web/                      SPA (router, tema, ui.js)
+modules/<id>/             modulos (manifest, backend.py, ui/)
+docs/                     guia de modulos + template
+tests/                    unittest (FakeGh, fake_claude)
+```
+
+## Criar ou alterar um modulo
+
+Guia completo: [docs/MODULES.md](docs/MODULES.md). Template: [docs/module-template/](docs/module-template/).
+
+Resumo:
+
+1. `modules/<id>/manifest.json` — `config`, `submodules`, `github_scopes`.
+2. `backend.py` — `register(ctx) -> [Route(...)]`.
+3. `ui/main.js` — `export async function mount(el, ctx)`.
+4. Reinicie `./easywork`; ative em **Modulos**.
+
+Modulos sao codigo de confianca (Python/JS locais). Leia [SECURITY.md](SECURITY.md).
+
+## Seguranca (nucleo)
+
+- Bind `127.0.0.1`; checagem de `Host`; CSP `script-src 'self'`.
+- REST somente GET; GraphQL somente `query`.
+- Escritas oficiais: review pendente em `ghwrite.py`, com modal de confirmacao.
+- UI sem `innerHTML` para conteudo do GitHub.
+
+## Publicar no GitHub
+
+Este diretorio e um projeto standalone. Sugestao:
+
+```bash
+cd easywork
+git init
+git add .
+git commit -m "Initial release"
+gh repo create easywork --public --source=. --remote=origin
+git push -u origin main
+```
+
+Use um repositorio **novo** so com esta pasta (nao misture com outros projetos no mesmo repo).
+
+## Roadmap (aberto)
+
+- Modulos extras (deploy, status de time, etc.)
+- Pasta `~/.easywork/modules` para extensoes sem conflito de merge
+- Submit de review pelo app (hoje de proposito so no GitHub)

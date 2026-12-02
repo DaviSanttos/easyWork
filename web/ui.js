@@ -1,0 +1,139 @@
+// Helpers compartilhados (nucleo e modulos). Nunca usa innerHTML: dados do GitHub sao texto.
+
+export class ApiErr extends Error {
+  constructor(status, body) {
+    const e = (body && body.error) || {};
+    super(e.message || `Erro ${status}`);
+    this.status = status;
+    this.code = e.code || "error";
+    this.extra = e;
+  }
+}
+
+export async function api(path, { method = "GET", body } = {}) {
+  const headers = {};
+  if (method !== "GET") headers["X-EasyWork"] = "1";
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  let res;
+  try {
+    res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch {
+    throw new ApiErr(0, { error: { code: "offline", message: "Servidor local fora do ar." } });
+  }
+  let data = null;
+  try { data = await res.json(); } catch { /* corpo vazio */ }
+  if (!res.ok) throw new ApiErr(res.status, data);
+  return data;
+}
+
+export function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v === false || v == null) continue;
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (k === "value" || k === "checked" || k === "disabled" || k === "selected") el[k] = v;
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const kid of kids.flat()) {
+    if (kid == null || kid === false) continue;
+    el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  }
+  return el;
+}
+
+/** replaceChildren sem virar texto "null" (o DOM nativo nao ignora null/false). */
+export function fill(el, ...kids) {
+  el.replaceChildren(...kids.flat().filter((k) => k != null && k !== false));
+}
+
+export const pill = (text, tone = "") => h("span", { class: `pill ${tone}` }, text);
+
+export function ago(iso) {
+  const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+  if (s < 3600) return `${Math.max(1, Math.round(s / 60))} min`;
+  if (s < 86400) return `${Math.round(s / 3600)} h`;
+  return `${Math.round(s / 86400)} d`;
+}
+
+export function toggle(checked, onChange, disabled = false) {
+  return h("label", { class: "switch" },
+    h("input", { type: "checkbox", checked, disabled, onchange: (e) => onChange(e.target.checked) }),
+    h("i"));
+}
+
+// Mostra o erro do jeito certo para o usuario (gh faltando, escopo faltando, etc.).
+export function errorView(err, navigate) {
+  const go = (e) => { e.preventDefault(); navigate("/conexoes"); };
+  const link = h("a", { href: "/conexoes", onclick: go }, "Ver conexoes");
+  if (err.code === "missing_scope") {
+    return h("div", { class: "notice warn" },
+      h("h3", null, "Falta permissao no gh"),
+      h("p", { class: "muted" }, err.message, " Rode no terminal e confirme no navegador:"),
+      h("code", { class: "fix" }, err.extra.fix || "gh auth refresh -h github.com"), h("p", null, link));
+  }
+  if (err.code === "not_logged_in" || err.code === "gh_missing") {
+    return h("div", { class: "notice warn" },
+      h("h3", null, err.code === "gh_missing" ? "gh nao instalado" : "gh nao esta logado"),
+      h("p", { class: "muted" }, err.message),
+      h("code", { class: "fix" }, err.extra.fix || "gh auth login"), h("p", null, link));
+  }
+  return h("div", { class: "notice bad" }, h("h3", null, "Nao deu certo"), h("p", { class: "muted" }, err.message));
+}
+
+// --- modal de confirmacao (sempre pede o ok do usuario antes de algo sensivel) ---
+export function modal({ title, content, actions }) {
+  const close = () => back.remove();
+  const back = h("div", { class: "modal-back", onclick: (e) => { if (e.target === back) close(); } },
+    h("div", { class: "modal", role: "dialog", "aria-modal": "true" },
+      h("h2", null, title), h("div", { class: "modal-body" }, content),
+      h("div", { class: "row modal-actions" }, h("span", { class: "spacer" }),
+        ...actions.map((a) => h("button", {
+          class: a.primary ? "primary" : a.danger ? "danger" : "",
+          onclick: async () => { if (a.onClick) { const keep = await a.onClick(); if (keep === false) return; } close(); },
+        }, a.label)))));
+  document.body.append(back);
+  return close;
+}
+
+export async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
+}
+
+// --- markdown minimo e SEGURO (so DOM, nunca innerHTML) ---
+function inline(text) {
+  const out = [];
+  const re = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^)\s]+\))/g;
+  let last = 0, m;
+  while ((m = re.exec(text))) {
+    if (m.index > last) out.push(text.slice(last, m.index));
+    const tok = m[0];
+    if (tok.startsWith("**")) out.push(h("strong", null, tok.slice(2, -2)));
+    else if (tok.startsWith("`")) out.push(h("code", null, tok.slice(1, -1)));
+    else { const mm = tok.match(/^\[([^\]]+)\]\((.+)\)$/); out.push(h("a", { href: mm[2], target: "_blank", rel: "noopener" }, mm[1])); }
+    last = m.index + tok.length;
+  }
+  if (last < text.length) out.push(text.slice(last));
+  return out;
+}
+
+export function md(src) {
+  const root = h("div", { class: "md" });
+  let list = null, fence = null;
+  for (const line of String(src || "").split("\n")) {
+    if (line.trim().startsWith("```")) {
+      if (fence) { root.append(h("pre", null, h("code", null, fence.join("\n")))); fence = null; }
+      else fence = [];
+      continue;
+    }
+    if (fence) { fence.push(line); continue; }
+    const li = line.match(/^\s*[-*]\s+(.*)$/);
+    if (li) { if (!list) { list = h("ul"); root.append(list); } list.append(h("li", null, ...inline(li[1]))); continue; }
+    list = null;
+    const hd = line.match(/^(#{1,4})\s+(.*)$/);
+    if (hd) root.append(h(`h${Math.min(hd[1].length + 2, 5)}`, null, ...inline(hd[2])));
+    else if (line.trim()) root.append(h("p", null, ...inline(line)));
+  }
+  if (fence) root.append(h("pre", null, h("code", null, fence.join("\n"))));
+  return root;
+}

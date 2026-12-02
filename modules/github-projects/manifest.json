@@ -1,0 +1,41 @@
+{
+  "id": "github-projects",
+  "name": "GitHub Projects",
+  "version": "0.1.0",
+  "description": "Mostra as views salvas do Project do time, com o filtro que o GitHub aplica.",
+  "permissions": [
+    "github:read-projects"
+  ],
+  "config": [
+    {
+      "key": "org",
+      "label": "Organizacao no GitHub",
+      "default": ""
+    },
+    {
+      "key": "project",
+      "label": "Numero do Project",
+      "type": "number"
+    }
+  ],
+  "backend": "backend.py",
+  "submodules": [
+    {
+      "id": "views",
+      "name": "Views do Project",
+      "defaultOn": true,
+      "permissions": [
+        "github:read-projects"
+      ],
+      "nav": {
+        "label": "Board",
+        "path": "/board",
+        "group": "Board"
+      }
+    }
+  ],
+  "github_scopes": [
+    "read:project",
+    "read:org"
+  ]
+}

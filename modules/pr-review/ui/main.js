@@ -1,0 +1,216 @@
+import { pill, ago, modal, md, copyText } from "/web/ui.js";
+
+const CI = { SUCCESS: ["ok", "CI passou"], FAILURE: ["bad", "CI falhou"], ERROR: ["bad", "CI com erro"], PENDING: ["warn", "CI rodando"], EXPECTED: ["warn", "CI esperado"] };
+const DECISION = { APPROVED: ["ok", "aprovado"], CHANGES_REQUESTED: ["bad", "mudancas pedidas"], REVIEW_REQUIRED: ["warn", "review pendente"] };
+const STATUS = { running: ["accent", "revisando..."], done: ["ok", "revisado"], failed: ["bad", "falhou"], cancelled: ["", "cancelado"] };
+
+export async function mount(el, ctx) {
+  const runId = new URLSearchParams(location.search).get("run");
+  if (runId && ctx.units.has("pr-review.draft")) return mountRun(el, ctx, runId);
+  return mountQueue(el, ctx);
+}
+
+// ---------------------------------------------------------------- janela de datas
+const DAY_CHOICES = [7, 14, 30, 60, 90, 180, 0];
+
+function windowPicker(ctx, days, reload) {
+  const { h } = ctx;
+  const choices = DAY_CHOICES.includes(days) ? DAY_CHOICES : [...DAY_CHOICES, days].sort((a, b) => (a || 1e9) - (b || 1e9));
+  const select = h("select", { title: "Janela de datas (ultima atualizacao do PR)" },
+    choices.map((d) => h("option", { value: String(d), selected: d === days }, d ? `Ultimos ${d} dias` : "Sem limite de data")));
+  select.addEventListener("change", async () => {
+    try {
+      await ctx.core("/api/modules/pr-review/config", { method: "PUT", body: { days: Number(select.value) } });
+      reload();
+    } catch (e) { alert(e.message); }
+  });
+  return select;
+}
+
+// ---------------------------------------------------------------- fila
+async function mountQueue(el, ctx) {
+  const { h } = ctx;
+  const canDraft = ctx.units.has("pr-review.draft");
+  el.replaceChildren(h("div", { class: "skeleton" }, "Buscando PRs..."));
+  let data, runs = {};
+  try {
+    data = await ctx.api("/queue");
+    if (canDraft) runs = (await ctx.api("/runs")).runs;
+  } catch (err) { el.replaceChildren(ctx.errorView(err)); return; }
+
+  const open = (id) => { history.pushState({}, "", `/reviews?run=${id}`); mount(el, ctx); };
+
+  const confirmReview = (pr) => modal({
+    title: `Revisar ${pr.repo}#${pr.number}?`,
+    content: [
+      h("p", null, pr.title),
+      h("p", { class: "muted" }, "Roda a sua skill de review no claude, aqui na sua maquina. Isso usa seus creditos do Claude e pode levar alguns minutos."),
+      h("p", { class: "muted" }, "Somente leitura: ele le o PR pelo gh e gera um relatorio e RCs como rascunho. Nada vai para o GitHub."),
+    ],
+    actions: [
+      { label: "Cancelar" },
+      { label: "Revisar", primary: true, onClick: async () => {
+        try {
+          const run = await ctx.api("/review", { method: "POST", body: { repo: pr.repo, number: pr.number } });
+          open(run.id);
+        } catch (e) { alert(e.message); return false; }
+      } },
+    ],
+  });
+
+  const actionCell = (pr) => {
+    const run = runs[`${pr.repo}#${pr.number}`];
+    const st = run && STATUS[run.status];
+    return h("td", null, h("div", { class: "row" },
+      st ? pill(run.status === "done" ? `revisado · ${run.rc_count ?? 0} RCs` : st[1], st[0]) : null,
+      run && run.status !== "failed" && run.status !== "cancelled"
+        ? h("button", { onclick: () => open(run.id) }, "Abrir")
+        : null,
+      !run || run.status !== "running" ? h("button", { onclick: () => confirmReview(pr) }, run ? "Revisar de novo" : "Revisar") : null));
+  };
+
+  const section = (title, rows, empty) => h("section", { class: "card" },
+    h("h2", null, `${title} `, h("span", { class: "muted" }, rows.length)),
+    rows.length ? h("table", { class: "table" },
+      h("thead", null, h("tr", null, ["", "PR", "Autor", "Mudancas", "Estado", "Atualizado", canDraft ? "Acao" : ""].map((c) => h("th", null, c)))),
+      h("tbody", null, rows.map((pr) => {
+        const ci = CI[pr.ci] || ["", "sem CI"];
+        const dec = DECISION[pr.decision];
+        return h("tr", null,
+          h("td", null, h("span", { class: `dot ${ci[0]}`, title: ci[1] })),
+          h("td", null, h("div", { class: "muted small" }, `${pr.repo}#${pr.number}`),
+            h("a", { href: pr.url, target: "_blank", rel: "noopener" }, pr.title)),
+          h("td", { class: "muted" }, `@${pr.author}`),
+          h("td", { class: "mono" }, h("span", { class: "add" }, `+${pr.additions}`), " ", h("span", { class: "del" }, `-${pr.deletions}`), h("span", { class: "muted" }, ` · ${pr.files} arq.`)),
+          h("td", null, dec ? pill(dec[1], dec[0]) : ""),
+          h("td", { class: "muted" }, `${ago(pr.updated_at)} atras`),
+          canDraft ? actionCell(pr) : h("td"));
+      }))) : h("div", { class: "muted" }, empty));
+
+  el.replaceChildren(
+    h("header", { class: "page-head" },
+      h("div", { class: "crumb" }, "EasyWork / Revisoes"),
+      h("div", { class: "row" }, h("h1", null, "Pedidos de review"), h("span", { class: "spacer" }),
+        windowPicker(ctx, data.days, () => mount(el, ctx)),
+        h("a", { href: "/modules/pr-review" }, "Configurar"),
+        h("button", { onclick: () => mount(el, ctx) }, "Atualizar")),
+      h("div", { class: "muted" }, canDraft
+        ? "Revisar roda a sua skill em modo leitura. Nada vai para o GitHub sem a sua confirmacao."
+        : "Somente leitura. Ligue 'Revisar com a minha skill' em Integracoes → Extensoes.")),
+    h("div", { class: "stack" },
+      section("Pedem a sua review", data.requested, "Nada pedindo review agora."),
+      section("Voce ja revisou e seguem abertos", data.reviewed, "Nenhum PR aberto que voce tenha revisado.")),
+  );
+
+  // atualiza os selos enquanto houver revisao rodando
+  if (Object.values(runs).some((r) => r.status === "running")) {
+    setTimeout(() => { if (el.isConnected && !new URLSearchParams(location.search).get("run")) mountQueue(el, ctx); }, 4000);
+  }
+}
+
+// ---------------------------------------------------------------- revisao
+async function mountRun(el, ctx, runId) {
+  const { h } = ctx;
+  let run;
+  try { run = await ctx.api(`/run?id=${encodeURIComponent(runId)}`); }
+  catch (err) { el.replaceChildren(ctx.errorView(err)); return; }
+
+  const back = () => { history.pushState({}, "", "/reviews"); mount(el, ctx); };
+  const canPending = ctx.units.has("pr-review.pending");
+  const st = STATUS[run.status] || ["", run.status];
+  const state = { keep: run.rcs.map(() => true), body: run.rcs.map((r) => r.body), editing: new Set(), replace: false };
+
+  const header = h("header", { class: "page-head" },
+    h("div", { class: "crumb" }, h("a", { href: "/reviews", onclick: (e) => { e.preventDefault(); back(); } }, "← Pedidos de review")),
+    h("div", { class: "row" },
+      h("h1", null, `${run.repo}#${run.number}`), pill(st[1], st[0]), h("span", { class: "spacer" }),
+      run.url ? h("a", { href: run.url, target: "_blank", rel: "noopener" }, "Abrir PR no GitHub") : null,
+      run.status === "running" ? h("button", { class: "danger", onclick: async () => { await ctx.api("/run/cancel", { method: "POST", body: { id: run.id } }); mount(el, ctx); } }, "Cancelar") : null),
+    h("div", { class: "muted" }, run.label, run.cost != null ? ` · custo ~US$ ${run.cost.toFixed(2)}` : ""));
+
+  if (run.status === "running") {
+    el.replaceChildren(header, h("section", { class: "card stack" },
+      h("div", null, h("span", { class: "rv-spin" }), `Rodando a skill ${run.skill}... pode levar alguns minutos.`),
+      h("div", { class: "rv-log" }, run.progress.length ? run.progress.map((l) => h("div", null, l)) : h("div", null, "iniciando..."))));
+    setTimeout(() => { if (el.isConnected && new URLSearchParams(location.search).get("run") === runId) mountRun(el, ctx, runId); }, 2500);
+    return;
+  }
+  if (run.status !== "done") {
+    el.replaceChildren(header, h("div", { class: "notice bad" }, h("h3", null, run.status === "cancelled" ? "Revisao cancelada" : "A revisao falhou"),
+      h("p", { class: "muted" }, run.error || ""), h("button", { onclick: back }, "Voltar")));
+    return;
+  }
+
+  // ---- RCs (rascunho local) ----
+  const list = h("div", { class: "stack" });
+  const bar = h("div", { class: "sticky-bar" });
+
+  function drawRcs() {
+    list.replaceChildren(...run.rcs.map((rc, i) => {
+      const editing = state.editing.has(i);
+      return h("article", { class: `rc ${rc.severity}${state.keep[i] ? "" : " off"}` },
+        h("div", { class: "rc-head" },
+          canPending ? h("label", { class: "row small" }, h("input", { type: "checkbox", checked: state.keep[i], onchange: (e) => { state.keep[i] = e.target.checked; drawRcs(); drawBar(); } }), "incluir") : null,
+          pill(rc.severity, rc.severity === "blocker" ? "bad" : "warn"),
+          h("code", null, `${rc.path}:${rc.line}`), rc.title ? h("span", { class: "muted" }, rc.title) : null,
+          h("span", { class: "rc-actions" },
+            h("button", { class: "linkbtn", onclick: () => { editing ? state.editing.delete(i) : state.editing.add(i); drawRcs(); } }, editing ? "Pronto" : "Editar"),
+            h("button", { class: "linkbtn", onclick: async (e) => { const ok = await copyText(state.body[i]); e.target.textContent = ok ? "Copiado" : "Falhou"; setTimeout(() => { e.target.textContent = "Copiar"; }, 1200); } }, "Copiar"))),
+        editing
+          ? h("textarea", { oninput: (e) => { state.body[i] = e.target.value; } }, state.body[i])
+          : md(state.body[i]));
+    }));
+  }
+
+  function drawBar() {
+    const n = state.keep.filter(Boolean).length;
+    if (!run.rcs.length) { bar.replaceChildren(h("span", { class: "muted" }, "Sem findings materiais: nada para criar no GitHub.")); return; }
+    if (run.pending_url) {
+      bar.replaceChildren(pill("review pendente criado", "ok"), h("a", { href: run.pending_url, target: "_blank", rel: "noopener" }, "Abrir no GitHub para revisar e submeter"));
+      return;
+    }
+    if (!canPending) {
+      bar.replaceChildren(h("span", { class: "muted" }, "Use Copiar em cada RC, ou ligue 'Criar review pendente no GitHub' em Integracoes → Extensoes."));
+      return;
+    }
+    bar.replaceChildren(
+      h("span", { class: "muted" }, `${n} de ${run.rcs.length} RCs entram no rascunho`),
+      h("label", { class: "row small" }, h("input", { type: "checkbox", onchange: (e) => { state.replace = e.target.checked; } }), "substituir meu review pendente existente neste PR"),
+      h("span", { class: "spacer" }),
+      h("button", { class: "primary", disabled: n === 0, onclick: confirmPending }, "Criar review pendente no GitHub..."));
+  }
+
+  function confirmPending() {
+    const picked = state.keep.map((k, i) => (k ? { index: i, body: state.body[i] } : null)).filter(Boolean);
+    modal({
+      title: "Criar review PENDENTE no GitHub?",
+      content: [
+        h("p", null, `PR ${run.repo}#${run.number} · ${picked.length} comentario(s) inline.`),
+        h("p", { class: "muted" }, "O review fica PENDENTE: so voce enxerga, e nada e publicado, aprovado ou mergeado. Para publicar, abra o PR no GitHub e use 'Finish your review'."),
+        state.replace ? h("p", { class: "muted" }, "O seu review pendente atual neste PR sera apagado e substituido.") : null,
+        h("p", { class: "muted" }, "Comentarios cuja linha nao esta no diff vao no corpo do review."),
+      ],
+      actions: [
+        { label: "Cancelar" },
+        { label: "Criar pendente", primary: true, onClick: async () => {
+          try {
+            const out = await ctx.api("/pending", { method: "POST", body: { id: run.id, comments: picked, replace: state.replace } });
+            run.pending_url = out.url;
+            drawBar();
+          } catch (e) { alert(e.message); return false; }
+        } },
+      ],
+    });
+  }
+
+  el.replaceChildren(
+    header,
+    h("div", { class: "stack" },
+      h("section", { class: "card" }, h("h2", null, "Relatorio"), md(run.report || "(sem relatorio)")),
+      h("section", { class: "stack" }, h("h2", null, `RCs rascunho ${run.rcs.length}`),
+        run.rcs.length ? list : h("div", { class: "muted" }, "Nenhum finding blocker/should-fix.")),
+      bar),
+  );
+  drawRcs();
+  drawBar();
+}
