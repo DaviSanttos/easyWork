@@ -1,0 +1,44 @@
+{
+  "id": "ai-providers",
+  "name": "Provedores de IA",
+  "version": "0.1.0",
+  "description": "Configura um provedor de IA compativel com OpenAI (OpenAI, DeepSeek, OpenRouter, Groq ou URL propria) para as extensoes que usam IA.",
+  "permissions": ["ai:provider"],
+  "config": [
+    {
+      "key": "provider",
+      "label": "Provedor",
+      "type": "text",
+      "default": "openai"
+    },
+    {
+      "key": "base_url",
+      "label": "URL base (vazio = preset do provedor)",
+      "type": "text",
+      "default": ""
+    },
+    {
+      "key": "model",
+      "label": "Modelo (ex.: deepseek-chat)",
+      "type": "text",
+      "default": ""
+    },
+    {
+      "key": "api_key",
+      "label": "Chave de API",
+      "type": "password",
+      "secret": true,
+      "env": "EASYWORK_AI_KEY",
+      "default": ""
+    }
+  ],
+  "backend": "backend.py",
+  "submodules": [
+    {
+      "id": "service",
+      "name": "Servico de IA",
+      "defaultOn": true,
+      "permissions": ["ai:provider"]
+    }
+  ]
+}

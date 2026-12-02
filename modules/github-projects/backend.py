@@ -30,7 +30,10 @@ query($org: String!, $n: Int!) {
         }
       }
       fields(first: 50) {
-        nodes { ... on ProjectV2FieldCommon { databaseId name dataType } }
+        nodes {
+          ... on ProjectV2FieldCommon { databaseId name dataType }
+          ... on ProjectV2SingleSelectField { options { id name } }
+        }
       }
     }
   }

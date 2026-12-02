@@ -3,6 +3,18 @@ import { api, fill, h, pill, toggle, errorView, ApiErr } from "/web/ui.js";
 const $side = document.getElementById("side");
 const $main = document.getElementById("main");
 let view = null; // /api/modules
+const loadedGlobals = new Set();
+
+// Extensoes podem declarar um script global (manifest "global"); so roda quando ligadas.
+async function loadGlobals() {
+  if (!view) return;
+  for (const m of view.modules) {
+    if (!m.enabled || !m.global || loadedGlobals.has(m.global)) continue;
+    loadedGlobals.add(m.global);
+    try { await import(m.global); } catch { /* extensao quebrou: nao derruba o app */ }
+  }
+  window.dispatchEvent(new CustomEvent("easywork:modules", { detail: view }));
+}
 
 // --- tema ------------------------------------------------------------------
 const THEME_KEY = "easywork.theme";
@@ -73,6 +85,7 @@ async function loadView() {
 
 async function route() {
   if (!view) await loadView();
+  await loadGlobals();
   renderSide();
   const path = location.pathname;
   $main.replaceChildren(h("div", { class: "skeleton" }, "Carregando..."));
@@ -106,6 +119,13 @@ async function setPower(id, on) {
   route();
 }
 
+function aiStatePill(m) {
+  const hasKey = m.config.some((f) => f.key === "api_key" && f.has_value);
+  const model = m.config.find((f) => f.key === "model");
+  const ready = hasKey && model && model.value;
+  return pill(ready ? "configurado" : "falta chave", ready ? "ok" : "warn");
+}
+
 function pageModules() {
   $main.replaceChildren(
     head("EasyWork / Integracoes", "Extensoes", "Ligue so o que voce usa. Cada parte so liga se o que ela requer estiver ligado."),
@@ -121,6 +141,7 @@ function pageModules() {
         ...m.gh_missing.map((s) => pill(`falta ${s}`, "warn")),
         ...m.cli.map((c) => pill(`${c}: ${m.cli_missing.includes(c) ? "nao instalado" : "ok"}`, m.cli_missing.includes(c) ? "bad" : "ok")),
         ...m.permissions.map((p) => pill(p)),
+        m.id === "ai-providers" ? aiStatePill(m) : null,
         m.gh_missing.length ? h("code", { class: "fix" }, m.gh_fix) : null,
         h("a", { href: `/modules/${m.id}`, "data-link": "", class: "small" }, "Configurar")),
       h("div", { class: "sub-list" }, m.submodules.map((s) => h("div", { class: "sub-row card sub" },
@@ -136,22 +157,44 @@ function pageModules() {
 function pageModuleSettings(id) {
   const m = view.modules.find((x) => x.id === id);
   if (!m) throw new ApiErr(404, { error: { message: "Extensao inexistente" } });
-  const inputs = m.config.map((f) => ({
-    f, el: h("input", { type: f.type === "number" ? "number" : "text", value: f.value == null ? "" : String(f.value) }),
-  }));
+  const inputs = m.config.map((f) => {
+    const secret = f.secret === true || f.type === "password";
+    const kind = f.type === "boolean" ? "boolean" : f.type === "color" ? "color" : secret ? "secret" : f.type === "number" ? "number" : "text";
+    const attrs = {
+      type: kind === "boolean" ? "checkbox" : kind === "color" ? "color" : kind === "secret" ? "password" : kind === "number" ? "number" : "text",
+    };
+    if (kind === "boolean") attrs.checked = f.value === true;
+    else attrs.value = secret ? "" : f.value == null ? "" : String(f.value);
+    if (secret) {
+      attrs.autocomplete = "off";
+      attrs.placeholder = f.env ? "chave via ambiente" : f.has_value ? "•••• (salvo)" : "";
+    }
+    return { f, secret, kind, el: h("input", attrs) };
+  });
   const msg = h("span", { class: "muted small" });
   const save = async () => {
     try {
-      const body = Object.fromEntries(inputs.map(({ f, el }) => [f.key, el.value]));
+      const body = Object.fromEntries(inputs.map(({ f, kind, el }) => [f.key, kind === "boolean" ? !!el.checked : el.value]));
       await api(`/api/modules/${id}/config`, { method: "PUT", body });
       await loadView();
+      const fresh = view.modules.find((x) => x.id === id);
+      inputs.forEach(({ f, secret, el }) => {
+        if (!secret) return;
+        const cur = fresh && fresh.config.find((x) => x.key === f.key);
+        el.value = "";
+        el.placeholder = cur && cur.env ? "chave via ambiente" : cur && cur.has_value ? "•••• (salvo)" : "";
+      });
+      const applied = Object.fromEntries(((fresh && fresh.config) || []).filter((f) => !f.secret).map((f) => [f.key, f.value]));
+      window.dispatchEvent(new CustomEvent("easywork:module-config", { detail: { id, config: applied } }));
       msg.textContent = "Salvo.";
     } catch (e) { msg.textContent = e.message; }
   };
   $main.replaceChildren(
-    head("EasyWork / Integracoes", m.name, "Configuracao (nao sensivel). O login do GitHub fica no gh."),
+    head("EasyWork / Integracoes", m.name, "Configuracao local. O login do GitHub fica no gh; segredos ficam em ~/.easywork."),
     h("section", { class: "card stack" },
-      inputs.length ? inputs.map(({ f, el }) => h("label", { class: "field" }, f.label, el))
+      inputs.length ? inputs.map(({ f, kind, el }) => kind === "boolean"
+        ? h("label", { class: "row" }, el, h("span", null, f.label))
+        : h("label", { class: "field" }, f.label, el))
         : h("div", { class: "muted" }, "Esta extensao nao tem configuracao."),
       inputs.length ? h("div", { class: "row" }, h("button", { class: "primary", onclick: save }, "Salvar"), msg) : null,
       h("div", { class: "chips" }, ...m.permissions.map((p) => pill(p)))),

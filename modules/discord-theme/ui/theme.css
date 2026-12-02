@@ -1,0 +1,226 @@
+/* Discord Theme: paleta e detalhes visuais inspirados no Discord. */
+
+html.ew-discord,
+html.ew-discord[data-theme="light"] {
+  --bg: #313338;
+  --panel: #2b2d31;
+  --panel-2: #232428;
+  --line: #3f4147;
+  --text: #f2f3f5;
+  --muted: #b5bac1;
+  --accent: #5865f2;
+  --accent-soft: rgba(88, 101, 242, 0.22);
+  --ok: #23a55a;
+  --ok-soft: rgba(35, 165, 90, 0.18);
+  --warn: #f0b232;
+  --warn-soft: rgba(240, 178, 50, 0.18);
+  --bad: #f23f43;
+  --bad-soft: rgba(242, 63, 67, 0.18);
+  --shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  --radius: 8px;
+  color-scheme: dark;
+}
+
+html.ew-discord body {
+  background: var(--bg);
+  font-family: "gg sans", "Noto Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+html.ew-discord .side {
+  background: var(--panel);
+  border-right-color: #1f2023;
+}
+
+html.ew-discord .brand {
+  color: #fff;
+  letter-spacing: 0.01em;
+}
+
+html.ew-discord .nav-link {
+  border-radius: 6px;
+}
+
+html.ew-discord .nav-link:hover {
+  background: #35373c;
+}
+
+html.ew-discord .nav-link.on {
+  background: #404249;
+  color: #fff;
+}
+
+html.ew-discord .nav-group {
+  color: #949ba4;
+}
+
+html.ew-discord .card,
+html.ew-discord .board-card {
+  background: var(--panel);
+  border-color: #1f2023;
+  border-radius: 8px;
+}
+
+html.ew-discord .table th {
+  background: #2b2d31;
+  color: #b5bac1;
+  border-color: #1f2023;
+}
+
+html.ew-discord .table td {
+  border-color: #3f4147;
+}
+
+html.ew-discord .table tbody tr:hover {
+  background: #35373c;
+}
+
+html.ew-discord button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+html.ew-discord button.primary:hover {
+  background: #4752c4;
+  border-color: #4752c4;
+}
+
+html.ew-discord .tabs {
+  border-bottom-color: #1f2023;
+}
+
+html.ew-discord .tab.on {
+  background: #404249;
+  color: #fff;
+}
+
+html.ew-discord .pill {
+  border-radius: 999px;
+}
+
+html.ew-discord .field input,
+html.ew-discord .field select,
+html.ew-discord input[type="text"],
+html.ew-discord input[type="number"],
+html.ew-discord select {
+  background: #1e1f22;
+  border-color: #111214;
+  color: var(--text);
+  border-radius: 6px;
+}
+
+html.ew-discord ::selection {
+  background: rgba(88, 101, 242, 0.45);
+}
+
+html.ew-discord ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+html.ew-discord ::-webkit-scrollbar-thumb {
+  background: #1a1b1e;
+  border-radius: 8px;
+  border: 2px solid var(--panel);
+}
+
+html.ew-discord ::-webkit-scrollbar-track {
+  background: var(--panel-2);
+}
+
+/* Cards do board: visual do dashboard de tasks (Discord). */
+html.ew-discord body {
+  background:
+    radial-gradient(900px 520px at 12% -12%, rgba(88, 101, 242, 0.10), transparent 62%),
+    radial-gradient(700px 420px at 100% 0%, rgba(235, 69, 158, 0.05), transparent 60%),
+    var(--bg);
+}
+
+html.ew-discord .board-cards {
+  gap: 8px;
+}
+
+html.ew-discord .board-card {
+  position: relative;
+  display: block;
+  padding: 12px 14px 11px;
+  background: #2b2d31;
+  border: 1px solid #3f4147;
+  border-left: 2px solid var(--card-accent, #5865f2);
+  border-radius: 8px;
+  box-shadow: none;
+  transition: background 0.14s ease, border-color 0.14s ease, transform 0.12s ease, box-shadow 0.14s ease;
+}
+
+html.ew-discord .board-card:hover {
+  background: #35373c;
+  border-color: #4e5058;
+  border-left-color: var(--card-accent, #5865f2);
+  transform: translateY(-1px);
+  box-shadow: 0 5px 16px rgba(0, 0, 0, 0.18);
+}
+
+html.ew-discord .board-card:active {
+  transform: translateY(0);
+}
+
+html.ew-discord .board-card-top {
+  margin-bottom: 7px;
+}
+
+html.ew-discord .board-card-ref {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #949ba4;
+}
+
+html.ew-discord .board-card-state {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+html.ew-discord .board-card-state.open { color: #23a55a; }
+html.ew-discord .board-card-state.closed { color: #a78bfa; }
+
+html.ew-discord .board-card-title {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.42;
+  color: #f2f3f5;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+html.ew-discord a.board-card-title:hover {
+  color: #f2f3f5;
+  text-decoration: underline;
+}
+
+html.ew-discord .board-card-labels .label {
+  background: rgba(255, 255, 255, 0.06);
+  color: #dbdee1;
+  border-radius: 999px;
+  padding: 1px 7px;
+}
+
+html.ew-discord .board-card .board-fields {
+  margin-top: 9px;
+  padding-top: 9px;
+  gap: 6px 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.055);
+}
+
+html.ew-discord .board-card .board-field-label {
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: #949ba4;
+}
+
+html.ew-discord .board-card .board-field-value {
+  font-size: 12.5px;
+  color: #dbdee1;
+}
+

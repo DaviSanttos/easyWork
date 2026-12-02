@@ -206,14 +206,38 @@ def set_config(m: Module, values: dict[str, Any]) -> dict[str, Any]:
         f = fields.get(key)
         if f is None:
             raise RegistryError(f"campo desconhecido: {key}")
+        if f.get("secret"):
+            # Segredo vazio significa "manter o atual": a UI nunca recebe o valor salvo.
+            if val is None or val == "":
+                continue
+            if not isinstance(val, str):
+                raise RegistryError(f"{key}: precisa ser texto")
+            if val != val.strip() or "\n" in val or "\r" in val:
+                raise RegistryError(f"{key}: valor invalido")
+            if not 8 <= len(val) <= 500:
+                raise RegistryError(f"{key}: precisa ter entre 8 e 500 caracteres")
+            cur[key] = val
+            continue
         if val in (None, ""):
             cur.pop(key, None)
             continue
-        if f.get("type") == "number":
+        typ = f.get("type")
+        if typ == "number":
             try:
                 val = int(val)
             except (TypeError, ValueError):
                 raise RegistryError(f"{key}: precisa ser numero") from None
+        elif typ == "boolean":
+            if isinstance(val, bool):
+                pass
+            elif isinstance(val, str):
+                val = val.strip().lower() in ("1", "true", "on", "yes")
+            else:
+                val = bool(val)
+        elif typ == "color":
+            val = str(val).strip().lower()
+            if not re.match(r"^#[0-9a-f]{6}$", val):
+                raise RegistryError(f"{key}: precisa ser uma cor hex (#rrggbb)")
         else:
             val = str(val).strip()
             if not re.match(r"^[\w.@/ :+-]{1,120}$", val):

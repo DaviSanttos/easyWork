@@ -21,6 +21,7 @@ Licenca [MIT](LICENSE).
 | Python 3.10+ | servidor e testes |
 | [GitHub CLI](https://cli.github.com/) | GitHub via `gh auth` (sem token no app) |
 | `claude` (opcional) | submodulo **Revisar** do `pr-review` |
+| Provedor de IA compativel com OpenAI (opcional) | revisar sem `claude`, via API ([AI-PROVIDERS.md](docs/AI-PROVIDERS.md)) |
 
 ```bash
 gh auth login
@@ -57,15 +58,36 @@ Views do GitHub Project (tabela ou quadro), filtros por status e responsavel, pa
 
 Config: organizacao + numero do Project. Sem padrao no codigo — cada instalacao escolhe a sua.
 
+Extensoes de recurso ligadas ao board:
+
+| Extensao | Funcao |
+|---|---|
+| `perfectview` | pacote com Board Cache, E4EbyE, Board Sort, Card View, BestOrder e 4Speed (Ctrl+K) |
+| `issue-viewer` | painel lateral com detalhe, PRs, branches e historico da issue |
+| `pegasus-cursor` | cursor do site inteiro com cor e Rainbow Mode |
+| `discord-theme` | tema escuro no estilo Discord |
+
+Cada recurso do `perfectview` e um submodulo independente na aba **Extensoes**.
+
+
+### `ai-providers`
+
+Servico compartilhado de IA compativel com OpenAI (OpenAI, DeepSeek, OpenRouter, Groq ou URL
+propria). Sem aba no menu: configure em **Extensoes → Provedores de IA → Configurar**. A chave
+fica local em `~/.easywork/state.json` (0600) ou em `EASYWORK_AI_KEY`, que tem precedencia.
+Detalhes e trade-off: [docs/AI-PROVIDERS.md](docs/AI-PROVIDERS.md).
+
 ### `pr-review`
 
 | Submodulo | Padrao | Funcao |
 |---|---|---|
 | `queue` | ligado | PRs que pedem sua review (janela de dias configuravel) |
-| `draft` | ligado | Roda skill no `claude` (somente leitura), relatorio + RCs como rascunho |
+| `draft` | ligado | Roda skill no `claude` ou em provedor externo, relatorio + RCs como rascunho |
 | `pending` | desligado | Cria review **pendente** no GitHub apos confirmacao |
 
-O agente usa `--permission-mode dontAsk` com allowlist de leitura. Review publicado/aprovado continua no GitHub ("Finish your review").
+O agente usa `--permission-mode dontAsk` com allowlist de leitura. No modo externo nao ha
+ferramentas: o prompt leva a skill e o diff. Review publicado/aprovado continua no GitHub
+("Finish your review").
 
 ## Estrutura
 

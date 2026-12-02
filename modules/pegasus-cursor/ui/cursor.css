@@ -1,0 +1,23 @@
+/* Pegasus Cursor: aplica o cursor em todo o app e mantem o fallback do sistema. */
+
+:root { --ew-cursor: auto; }
+html, body { cursor: var(--ew-cursor), auto; }
+a, button, select, summary, [role="button"], label.switch, .switch i { cursor: var(--ew-cursor), pointer; }
+input, textarea { cursor: text; }
+input[type="color"] { cursor: pointer; }
+
+/* Desligado: volta ao cursor do sistema, sem !important global. */
+html.ew-cursor-off, html.ew-cursor-off body { cursor: auto; }
+html.ew-cursor-off a, html.ew-cursor-off button, html.ew-cursor-off select,
+html.ew-cursor-off summary, html.ew-cursor-off [role="button"],
+html.ew-cursor-off label.switch, html.ew-cursor-off .switch i { cursor: pointer; }
+html.ew-cursor-off input, html.ew-cursor-off textarea { cursor: text; }
+html.ew-cursor-off input[type="color"] { cursor: pointer; }
+
+/* Configuracao da extensao (pagina generica de modulos). */
+label.field input[type="color"] {
+  width: 52px;
+  height: 34px;
+  padding: 2px;
+  border-radius: 8px;
+}

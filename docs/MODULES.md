@@ -22,9 +22,12 @@ Campos principais:
   "cli": ["gh"],
   "config": [
     { "key": "org", "label": "Organizacao", "default": "" },
-    { "key": "limite", "label": "Limite", "type": "number", "default": 30 }
+    { "key": "limite", "label": "Limite", "type": "number", "default": 30 },
+    { "key": "cor", "label": "Cor", "type": "color", "default": "#e6edf3" },
+    { "key": "ativo", "label": "Ativo", "type": "boolean", "default": true }
   ],
   "backend": "backend.py",
+  "global": "ui/global.js",
   "submodules": [
     {
       "id": "lista",
@@ -44,6 +47,9 @@ Regras:
 - `requires`: outros submodulos que precisam estar ligados (`["meu-modulo.lista"]`).
 - `sensitive`: lista de permissoes que pedem confirmacao extra na UI (convencao).
 - `nav.path` vira rota SPA; `group` agrupa o menu lateral.
+- `global`: script ES module carregado no boot **somente quando o modulo esta ligado** (ex.: cursor do site inteiro). E util para extensoes sem `nav`.
+- `config.type`: `number`, `boolean`, `color` ou texto. `secret: true` (com `type: "password"`) guarda a chave localmente e nunca devolve o valor para a UI.
+- Modulos sem `backend.py` funcionam como extensoes de recurso: o board consulta `ctx.units` e liga o comportamento correspondente.
 
 ## backend.py
 
@@ -86,6 +92,15 @@ export async function mount(el, ctx) {
 `ctx.api(path)` ja prefixa `/api/m/<modulo>`. Para API do nucleo: `ctx.core("/api/modules/...")`.
 
 Helpers em `/web/ui.js`: `h`, `fill`, `pill`, `modal`, `errorView`, `api`.
+
+## Extensoes de recurso (sem tela propria)
+
+Nem toda extensao precisa de `nav` ou `backend.py`. O pacote `perfectview` e um exemplo: seus submodulos `cache`, `priority`, `sort`, `cards`, `order` e `search` existem so para ligar/desligar recursos dentro do board:
+
+- O manifest declara submodulos (`cards`, `sort`, ...) sem `nav` dentro de um pacote.
+- O modulo consumidor recebe `ctx.units` no `mount()` e verifica `ctx.units.has("perfectview.cards")`.
+- Se o recurso precisar de JS/CSS extra, o consumidor importa `/modules/<id>/ui/...` apenas quando a unidade esta ligada.
+- Assim a extensao aparece em **Integracoes → Extensoes**, pode ser ligada/desligada e continua isolada em `modules/<id>/`.
 
 ## Testar
 
