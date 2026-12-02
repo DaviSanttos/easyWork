@@ -1,8 +1,9 @@
-import { pill, ago, modal, md, copyText } from "/web/ui.js";
+import { pill, ago, modal, md, copyText, actMenuCell } from "/web/ui.js";
 
 const CI = { SUCCESS: ["ok", "CI passou"], FAILURE: ["bad", "CI falhou"], ERROR: ["bad", "CI com erro"], PENDING: ["warn", "CI rodando"], EXPECTED: ["warn", "CI esperado"] };
 const DECISION = { APPROVED: ["ok", "aprovado"], CHANGES_REQUESTED: ["bad", "mudancas pedidas"], REVIEW_REQUIRED: ["warn", "review pendente"] };
 const STATUS = { running: ["accent", "revisando..."], done: ["ok", "revisado"], failed: ["bad", "falhou"], cancelled: ["", "cancelado"] };
+const VIA = "Revisao de PR";
 
 export async function mount(el, ctx) {
   const runId = new URLSearchParams(location.search).get("run");
@@ -11,16 +12,37 @@ export async function mount(el, ctx) {
 }
 
 // ---------------------------------------------------------------- janela de datas
-const DAY_CHOICES = [7, 14, 30, 60, 90, 180, 0];
+const DAY_CHOICES = [4, 7, 14, 30, 60, 90, 180, 0];
+
+function withinDays(pr, days) {
+  if (!days) return true;
+  const cut = Date.now() - days * 864e5;
+  return new Date(pr.updated_at).getTime() >= cut;
+}
 
 function windowPicker(ctx, days, reload) {
   const { h } = ctx;
   const choices = DAY_CHOICES.includes(days) ? DAY_CHOICES : [...DAY_CHOICES, days].sort((a, b) => (a || 1e9) - (b || 1e9));
-  const select = h("select", { title: "Janela de datas (ultima atualizacao do PR)" },
+  const select = h("select", { title: "Ultima atualizacao do PR. Afeta as duas listas ('Pedem a sua review' filtra no navegador; 'Voce ja revisou' na busca do GitHub)." },
     choices.map((d) => h("option", { value: String(d), selected: d === days }, d ? `Ultimos ${d} dias` : "Sem limite de data")));
   select.addEventListener("change", async () => {
     try {
       await ctx.core("/api/modules/pr-review/config", { method: "PUT", body: { days: Number(select.value) } });
+      reload();
+    } catch (e) { alert(e.message); }
+  });
+  return select;
+}
+
+function authorPicker(ctx, authors, author, reload) {
+  const { h } = ctx;
+  const select = h("select", { title: "Mostrar só PRs deste autor" },
+    h("option", { value: "", selected: !author }, "Todos os autores"),
+    authors.map((a) => h("option", { value: a, selected: a === author }, `@${a}`)),
+  );
+  select.addEventListener("change", async () => {
+    try {
+      await ctx.core("/api/modules/pr-review/config", { method: "PUT", body: { author: select.value } });
       reload();
     } catch (e) { alert(e.message); }
   });
@@ -37,6 +59,10 @@ async function mountQueue(el, ctx) {
     data = await ctx.api("/queue");
     if (canDraft) runs = (await ctx.api("/runs")).runs;
   } catch (err) { el.replaceChildren(ctx.errorView(err)); return; }
+
+  const days = data.days;
+  const requested = (data.requested || []).filter((pr) => withinDays(pr, days));
+  const reviewed = data.reviewed || [];
 
   const open = (id) => { history.pushState({}, "", `/reviews?run=${id}`); mount(el, ctx); };
 
@@ -58,48 +84,69 @@ async function mountQueue(el, ctx) {
     ],
   });
 
+  const branchLine = (pr) => {
+    if (!pr.head_branch && !pr.base_branch) return h("span", { class: "muted" }, "—");
+    const head = pr.head_repo && pr.head_repo !== pr.repo ? `${pr.head_repo}:${pr.head_branch}` : pr.head_branch;
+    const label = head && pr.base_branch ? `${head} → ${pr.base_branch}` : head || pr.base_branch;
+    return h("span", { class: "branch-line", title: `origem: ${head || "?"} · destino: ${pr.base_branch || "?"}` }, label);
+  };
+
   const actionCell = (pr) => {
     const run = runs[`${pr.repo}#${pr.number}`];
     const st = run && STATUS[run.status];
-    return h("td", null, h("div", { class: "row" },
-      st ? pill(run.status === "done" ? `revisado · ${run.rc_count ?? 0} RCs` : st[1], st[0]) : null,
+    const head = [
+      `${pr.repo}#${pr.number}`,
+      st ? (run.status === "done" ? `revisado · ${run.rc_count ?? 0} RCs` : st[1]) : null,
+    ].filter(Boolean).join(" · ");
+    const actions = [
       run && run.status !== "failed" && run.status !== "cancelled"
-        ? h("button", { onclick: () => open(run.id) }, "Abrir")
+        ? { label: "Abrir revisao", via: VIA, onClick: () => open(run.id) }
         : null,
-      !run || run.status !== "running" ? h("button", { onclick: () => confirmReview(pr) }, run ? "Revisar de novo" : "Revisar") : null));
+      !run || run.status !== "running"
+        ? { label: run ? "Revisar de novo" : "Revisar", via: VIA, primary: true, onClick: () => confirmReview(pr) }
+        : null,
+    ];
+    return actMenuCell(actions, { head });
   };
 
   const section = (title, rows, empty) => h("section", { class: "card" },
     h("h2", null, `${title} `, h("span", { class: "muted" }, rows.length)),
-    rows.length ? h("table", { class: "table" },
-      h("thead", null, h("tr", null, ["", "PR", "Autor", "Mudancas", "Estado", "Atualizado", canDraft ? "Acao" : ""].map((c) => h("th", null, c)))),
+    rows.length ? h("div", { class: "table-scroll" }, h("table", { class: "table" },
+      h("thead", null, h("tr", null,
+        [{ k: "", cls: "ci-col" }, { k: "PR", cls: "pr-col" }, { k: "Autor" }, { k: "Merge", cls: "merge-col" },
+          { k: "Mudancas", cls: "changes-col" }, { k: "Estado" }, { k: "Atualizado", cls: "when-col" },
+          ...(canDraft ? [{ k: "Acao", cls: "act-col" }] : [])]
+          .map(({ k, cls }) => h("th", { class: cls }, k)))),
       h("tbody", null, rows.map((pr) => {
         const ci = CI[pr.ci] || ["", "sem CI"];
         const dec = DECISION[pr.decision];
         return h("tr", null,
-          h("td", null, h("span", { class: `dot ${ci[0]}`, title: ci[1] })),
-          h("td", null, h("div", { class: "muted small" }, `${pr.repo}#${pr.number}`),
+          h("td", { class: "ci-col" }, h("span", { class: `dot ${ci[0]}`, title: ci[1] })),
+          h("td", { class: "pr-col" }, h("div", { class: "muted small" }, `${pr.repo}#${pr.number}`),
             h("a", { href: pr.url, target: "_blank", rel: "noopener" }, pr.title)),
           h("td", { class: "muted" }, `@${pr.author}`),
-          h("td", { class: "mono" }, h("span", { class: "add" }, `+${pr.additions}`), " ", h("span", { class: "del" }, `-${pr.deletions}`), h("span", { class: "muted" }, ` · ${pr.files} arq.`)),
+          h("td", { class: "merge-col" }, branchLine(pr)),
+          h("td", { class: "mono changes-col" }, h("span", { class: "add" }, `+${pr.additions}`), " ", h("span", { class: "del" }, `-${pr.deletions}`), h("span", { class: "muted" }, ` · ${pr.files} arq.`)),
           h("td", null, dec ? pill(dec[1], dec[0]) : ""),
-          h("td", { class: "muted" }, `${ago(pr.updated_at)} atras`),
-          canDraft ? actionCell(pr) : h("td"));
-      }))) : h("div", { class: "muted" }, empty));
+          h("td", { class: "muted when-col" }, `${ago(pr.updated_at)} atras`),
+          canDraft ? actionCell(pr) : null);
+      })))) : h("div", { class: "muted" }, empty));
 
   el.replaceChildren(
     h("header", { class: "page-head" },
       h("div", { class: "crumb" }, "EasyWork / Revisoes"),
       h("div", { class: "row" }, h("h1", null, "Pedidos de review"), h("span", { class: "spacer" }),
-        windowPicker(ctx, data.days, () => mount(el, ctx)),
+        windowPicker(ctx, days, () => mount(el, ctx)),
+        authorPicker(ctx, data.authors || [], data.author || "", () => mount(el, ctx)),
         h("a", { href: "/modules/pr-review" }, "Configurar"),
         h("button", { onclick: () => mount(el, ctx) }, "Atualizar")),
-      h("div", { class: "muted" }, canDraft
-        ? "Revisar roda a sua skill em modo leitura. Nada vai para o GitHub sem a sua confirmacao."
-        : "Somente leitura. Ligue 'Revisar com a minha skill' em Integracoes → Extensoes.")),
+      h("div", { class: "muted" }, "Lista PRs abertos em que o GitHub pede a sua review (review-requested). Nao inclui PRs de outras pessoas onde voce nao foi adicionado como revisor."),
+      canDraft ? h("div", { class: "muted" }, "Revisar roda a sua skill em modo leitura. Nada vai para o GitHub sem a sua confirmacao.") : null),
     h("div", { class: "stack" },
-      section("Pedem a sua review", data.requested, "Nada pedindo review agora."),
-      section("Voce ja revisou e seguem abertos", data.reviewed, "Nenhum PR aberto que voce tenha revisado.")),
+      section("Pedem a sua review", requested, days
+        ? "Nada pedindo review com atualizacao nos ultimos dias (troque a janela ou use 'Sem limite')."
+        : "Nada pedindo review agora."),
+      section("Voce ja revisou e seguem abertos", reviewed, "Nenhum PR aberto que voce tenha revisado.")),
   );
 
   // atualiza os selos enquanto houver revisao rodando

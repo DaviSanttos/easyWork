@@ -21,15 +21,17 @@ from easywork.ghwrite import split_anchors, valid_lines
 PR_FRAGMENT = """
 ... on PullRequest {
   number title url isDraft createdAt updatedAt additions deletions changedFiles
-  reviewDecision
+  reviewDecision baseRefName headRefName
   author { login }
   repository { nameWithOwner }
+  headRepository { nameWithOwner }
   commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
 }"""
 
-Q_SEARCH = "query($q: String!) { search(query: $q, type: ISSUE, first: 50) { nodes { " + PR_FRAGMENT + " } } }"
+Q_SEARCH = "query($q: String!) { search(query: $q, type: ISSUE, first: 100) { nodes { " + PR_FRAGMENT + " } } }"
 
 ORG_RE = re.compile(r"^[A-Za-z0-9-]{1,39}$")
+GH_USER_RE = re.compile(r"^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?$")
 REPO_RE = re.compile(r"^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$")
 SKILL_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 RC_BLOCK = re.compile(r"```easywork-rcs\s*\n(.*?)\n```", re.S)
@@ -47,9 +49,14 @@ def normalize_pr(n: dict[str, Any]) -> dict[str, Any]:
         ci = n["commits"]["nodes"][0]["commit"]["statusCheckRollup"]["state"]
     except (KeyError, IndexError, TypeError):
         pass
+    base = n.get("repository") or {}
+    head = n.get("headRepository") or {}
     return {
         "number": n["number"], "title": n["title"], "url": n["url"], "draft": n["isDraft"],
-        "repo": (n.get("repository") or {}).get("nameWithOwner", ""),
+        "repo": base.get("nameWithOwner", ""),
+        "base_branch": n.get("baseRefName") or "",
+        "head_branch": n.get("headRefName") or "",
+        "head_repo": head.get("nameWithOwner") or base.get("nameWithOwner", ""),
         "author": (n.get("author") or {}).get("login", "ghost"),
         "created_at": n["createdAt"], "updated_at": n["updatedAt"],
         "additions": n["additions"], "deletions": n["deletions"], "files": n["changedFiles"],
@@ -217,18 +224,41 @@ def register(ctx):
         except (TypeError, ValueError):
             raise ctx.ApiError(400, "invalid", "Janela de dias invalida.") from None
 
-    def search(req, qualifiers: str):
-        days = window_days(req)
+    def author_login(req) -> str:
+        raw = req.query.get("author")
+        if raw in (None, ""):
+            raw = ctx.config().get("author") or ""
+        raw = str(raw).strip()
+        if not raw:
+            return ""
+        if not GH_USER_RE.match(raw):
+            raise ctx.ApiError(400, "invalid", "Autor invalido.")
+        return raw
+
+    def filter_author(prs: list[dict[str, Any]], login: str) -> list[dict[str, Any]]:
+        if not login:
+            return prs
+        want = login.lower()
+        return [p for p in prs if (p.get("author") or "").lower() == want]
+
+    def search(req, qualifiers: str, *, apply_window: bool = True):
+        days = window_days(req) if apply_window else 0
         since = f" updated:>={(date.today() - timedelta(days=days)).isoformat()}" if days else ""
         q = f"is:pr is:open archived:false draft:false {qualifiers}{scope(req)}{since} sort:updated-desc"
         data = ctx.github.graphql(Q_SEARCH, {"q": q}, refresh=req.refresh)
         return [normalize_pr(n) for n in data["search"]["nodes"] if n]
 
     def queue(req):
+        requested = search(req, "review-requested:@me", apply_window=False)
+        reviewed = search(req, "reviewed-by:@me -author:@me -review-requested:@me")
+        authors = sorted({p["author"] for p in requested + reviewed if p.get("author")})
+        author = author_login(req)
         return {
             "days": window_days(req),
-            "requested": search(req, "review-requested:@me"),
-            "reviewed": search(req, "reviewed-by:@me -author:@me -review-requested:@me"),
+            "author": author,
+            "authors": authors,
+            "requested": filter_author(requested, author),
+            "reviewed": filter_author(reviewed, author),
         }
 
     # -- draft ---------------------------------------------------------

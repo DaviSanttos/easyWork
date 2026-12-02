@@ -330,7 +330,11 @@ class ServerTests(Base):
         st, data, qs = get("/api/m/pr-review/queue?refresh=1")
         self.assertEqual((st, data["days"]), (200, 30))  # padrao: 30 dias
         since = (date.today() - timedelta(days=30)).isoformat()
-        self.assertTrue(qs and all(f"updated:>={since}" in q for q in qs), qs)
+        self.assertTrue(qs and len(qs) >= 2, qs)
+        req_q = [q for q in qs if "review-requested:@me" in q and "reviewed-by" not in q]
+        rev_q = [q for q in qs if "reviewed-by:@me" in q]
+        self.assertTrue(req_q and all("updated:" not in q for q in req_q), req_q)
+        self.assertTrue(rev_q and all(f"updated:>={since}" in q for q in rev_q), rev_q)
         # a janela e configuravel; 0 = sem limite
         self.call("PUT", "/api/modules/pr-review/config", {"days": 0}, self.csrf())
         st, data, qs = get("/api/m/pr-review/queue?refresh=1")
@@ -340,6 +344,19 @@ class ServerTests(Base):
         self.assertEqual(get("/api/m/pr-review/queue?refresh=1")[1]["days"], 7)
         self.assertEqual(get("/api/m/pr-review/queue?days=90&refresh=1")[1]["days"], 90)  # ?days= vence a config
         self.assertEqual(get("/api/m/pr-review/queue?days=abc")[0], 400)
+
+    def test_review_queue_author_filter(self):
+        self.call("PUT", "/api/modules/pr-review/config", {"author": ""}, self.csrf())
+        st, all_q = self.call("GET", "/api/m/pr-review/queue?refresh=1")
+        self.assertEqual(st, 200)
+        body = json.loads(all_q)
+        self.assertIn("mt", body["authors"])
+        self.call("PUT", "/api/modules/pr-review/config", {"author": "mt"}, self.csrf())
+        st2, filtered = self.call("GET", "/api/m/pr-review/queue?refresh=1")
+        body2 = json.loads(filtered)
+        self.assertTrue(all(r["author"] == "mt" for r in body2["requested"]))
+        self.assertEqual(self.call("GET", "/api/m/pr-review/queue?author=bad!user")[0], 400)
+        self.call("PUT", "/api/modules/pr-review/config", {"author": ""}, self.csrf())
 
     def test_org_is_chosen_from_the_users_orgs_and_switching_clears_project(self):
         orgs = json.loads(self.call("GET", "/api/m/github-projects/orgs")[1])["orgs"]
