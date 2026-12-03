@@ -279,6 +279,13 @@ function closeModal() {
   removeModal();
 }
 
+function syncModalVisibility() {
+  if (!ui) return;
+  const visible = location.pathname === "/terminals";
+  ui.back.hidden = !visible;
+  ui.back.setAttribute("aria-hidden", visible ? "false" : "true");
+}
+
 function buildModal(id, name) {
   ensureCss();
 
@@ -370,6 +377,7 @@ function openLogModal(id, name) {
 
   const state = buildModal(id, name);
   ui = state;
+  syncModalVisibility();
 
   state.pre.addEventListener("scroll", () => {
     if (ui === state) state.autoScroll = nearBottom(state.pre);
@@ -381,7 +389,7 @@ function openLogModal(id, name) {
 }
 
 function onKeydown(e) {
-  if (!ui || e.key !== "Escape") return;
+  if (!ui || ui.back.hidden || e.key !== "Escape") return;
   e.preventDefault();
   closeModal();
 }
@@ -400,6 +408,7 @@ function init() {
     openLogModal(id, name);
   });
 
+  window.addEventListener("easywork:route", () => syncModalVisibility());
   window.addEventListener("easywork:modules", (event) => {
     enabled = moduleIsOn(event && event.detail);
     if (!enabled) removeModal();

@@ -1,5 +1,9 @@
 /* Terminais: modal global de logs, no estilo do painel de execucao do n8n. */
 
+.tl-backdrop[hidden] {
+  display: none !important;
+}
+
 .tl-backdrop {
   position: fixed;
   inset: 0 0 0 220px; /* sidebar (220px) continua visivel e clicavel */
