@@ -79,7 +79,7 @@ class ExtensionAssetTests(Base):
 
     def test_each_feature_is_an_extension_card_without_nav(self):
         mods = {m["id"]: m for m in self.view()["modules"]}
-        for mid in ("perfectview", "issue-viewer", "ai-providers", "pegasus-cursor", "discord-theme"):
+        for mid in ("perfectview", "issue-viewer", "ai-providers", "pegasus-cursor", "discord-theme", "enchance-animations"):
             self.assertIn(mid, mods)
             self.assertTrue(all(not sub["nav"] for sub in mods[mid]["submodules"]), mid)
         perfect = mods["perfectview"]
@@ -91,6 +91,7 @@ class ExtensionAssetTests(Base):
         for mid in ("perfectview", "issue-viewer", "ai-providers", "pegasus-cursor"):
             self.assertTrue(mods[mid]["enabled"], mid)
         self.assertFalse(mods["discord-theme"]["enabled"])
+        self.assertFalse(mods["enchance-animations"]["enabled"])
         for mid in ("my-prs", "daily"):
             self.assertIn(mid, mods)
             self.assertTrue(mods[mid]["enabled"], mid)
@@ -100,6 +101,7 @@ class ExtensionAssetTests(Base):
 
     def test_feature_assets_are_served_from_their_modules(self):
         self.put("/api/units/discord-theme.theme", {"on": True})
+        self.put("/api/units/enchance-animations.animations", {"on": True})
         for path, needle in (
             ("/modules/perfectview/ui/cache.css", ".refresh-dot"),
             ("/modules/perfectview/ui/sort.css", ".sort-arrow"),
@@ -117,6 +119,8 @@ class ExtensionAssetTests(Base):
             ("/modules/pegasus-cursor/ui/cursor.css", "--ew-cursor"),
             ("/modules/discord-theme/ui/global.js", "Discord"),
             ("/modules/discord-theme/ui/theme.css", "--accent: #5865f2"),
+            ("/modules/enchance-animations/ui/global.js", "EnchanceAnimations"),
+            ("/modules/enchance-animations/ui/animations.css", "prefers-reduced-motion"),
         ):
             status, ctype, body = self.get(path)
             self.assertEqual(status, 200, path)
@@ -181,6 +185,10 @@ class ExtensionAssetTests(Base):
         self.put("/api/units/discord-theme.theme", {"on": True})
         mods = {m["id"]: m for m in self.view()["modules"]}
         self.assertEqual(mods["discord-theme"]["global"], "/modules/discord-theme/ui/global.js")
+        self.assertIsNone(mods["enchance-animations"]["global"])
+        self.put("/api/units/enchance-animations.animations", {"on": True})
+        mods = {m["id"]: m for m in self.view()["modules"]}
+        self.assertEqual(mods["enchance-animations"]["global"], "/modules/enchance-animations/ui/global.js")
 
     def test_perfectview_config_defaults(self):
         status, _, raw = self.get("/api/modules/perfectview/config")
@@ -204,6 +212,7 @@ class ExtensionAssetTests(Base):
             ROOT / "modules" / "issue-viewer" / "ui" / "viewer.js",
             ROOT / "modules" / "pegasus-cursor" / "ui" / "global.js",
             ROOT / "modules" / "discord-theme" / "ui" / "global.js",
+            ROOT / "modules" / "enchance-animations" / "ui" / "global.js",
         ):
             with tempfile.NamedTemporaryFile("w", suffix=".mjs", delete=False) as tmp:
                 tmp.write(path.read_text())

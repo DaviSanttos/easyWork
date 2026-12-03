@@ -1,0 +1,120 @@
+/* EnchanceAnimations: camada de movimento opcional e escopada.
+   Tokens e duracoes seguem o orcamento de UI (<=300ms; modais/drawers 200-500ms). */
+
+html.ew-motion {
+  --ew-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ew-ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* Feedback de pressao: sutil o bastante para botoes vistos dezenas de vezes/dia. */
+html.ew-motion button,
+html.ew-motion .btn {
+  transition:
+    transform 160ms var(--ew-ease-out),
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+html.ew-motion button:not(:disabled):active,
+html.ew-motion .btn:not(:disabled):active {
+  transform: scale(0.97);
+}
+
+/* Modais ocasionais: fade do backdrop + escala curta do painel. */
+@keyframes ew-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes ew-modal-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+html.ew-motion .modal-back {
+  animation: ew-fade-in 180ms ease-out both;
+}
+
+html.ew-motion .modal {
+  animation: ew-modal-in 220ms var(--ew-ease-out) both;
+}
+
+/* Drawer da issue: entra da borda direita; o board permanece parado atras. */
+@keyframes ew-drawer-in {
+  from {
+    opacity: 0.7;
+    transform: translateX(28px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+html.ew-motion .iv-backdrop {
+  animation: ew-fade-in 200ms ease-out both;
+}
+
+html.ew-motion .iv-drawer:not(.iv-resizing) {
+  animation: ew-drawer-in 280ms var(--ew-ease-drawer) both;
+}
+
+/* Avisos ocasionais (erro/sucesso) sem teleportar. */
+@keyframes ew-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+html.ew-motion .notice,
+html.ew-motion .board-notice {
+  animation: ew-rise-in 180ms var(--ew-ease-out) both;
+}
+
+/* Entrada em grupo da grade de extensoes: um unico gesto, com stagger curto. */
+html.ew-motion .mod-grid > .card {
+  animation: ew-rise-in 220ms var(--ew-ease-out) both;
+}
+
+html.ew-motion .mod-grid > .card:nth-child(2) { animation-delay: 30ms; }
+html.ew-motion .mod-grid > .card:nth-child(3) { animation-delay: 60ms; }
+html.ew-motion .mod-grid > .card:nth-child(4) { animation-delay: 90ms; }
+html.ew-motion .mod-grid > .card:nth-child(5) { animation-delay: 120ms; }
+html.ew-motion .mod-grid > .card:nth-child(6) { animation-delay: 150ms; }
+html.ew-motion .mod-grid > .card:nth-child(7) { animation-delay: 180ms; }
+html.ew-motion .mod-grid > .card:nth-child(8) { animation-delay: 210ms; }
+
+/* Movimento reduzido: mantem apenas fades curtos, sem deslocamento/escala. */
+@media (prefers-reduced-motion: reduce) {
+  html.ew-motion button,
+  html.ew-motion .btn {
+    transition: none;
+  }
+
+  html.ew-motion button:not(:disabled):active,
+  html.ew-motion .btn:not(:disabled):active {
+    transform: none;
+  }
+
+  html.ew-motion .modal-back,
+  html.ew-motion .modal,
+  html.ew-motion .iv-backdrop,
+  html.ew-motion .iv-drawer:not(.iv-resizing),
+  html.ew-motion .notice,
+  html.ew-motion .board-notice,
+  html.ew-motion .mod-grid > .card {
+    animation: ew-fade-in 120ms ease-out both;
+  }
+}

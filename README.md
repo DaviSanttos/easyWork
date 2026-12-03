@@ -66,6 +66,7 @@ Extensoes de recurso ligadas ao board:
 | `issue-viewer` | painel lateral com detalhe, PRs, branches e historico da issue |
 | `pegasus-cursor` | cursor do site inteiro com cor e Rainbow Mode |
 | `discord-theme` | tema escuro no estilo Discord |
+| `enchance-animations` | movimento sutil em modais, drawer, botoes e entradas ocasionais (respeita reduced motion) |
 
 Cada recurso do `perfectview` e um submodulo independente na aba **Extensoes**.
 
