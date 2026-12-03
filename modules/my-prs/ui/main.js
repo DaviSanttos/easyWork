@@ -1,13 +1,6 @@
 import { ago, h, pill } from "/web/ui.js";
 
 const CSS_HREF = "/modules/my-prs/ui/main.css";
-const TABS = [
-  { id: "all", label: "Todos" },
-  { id: "open", label: "Abertos" },
-  { id: "draft", label: "Drafts" },
-  { id: "merged", label: "Mergeados" },
-  { id: "closed", label: "Fechados" },
-];
 
 // Ordem de prioridade: o que precisa de acao primeiro; mergeados/fechados por ultimo.
 const GROUPS = [
@@ -110,11 +103,11 @@ function prCard(pr) {
 
 export async function mount(el, ctx) {
   ensureCss();
-  const state = { items: [], filter: "all", text: "" };
+  const state = { items: [], text: "" };
   const body = h("div");
-  const tabs = h("div", { class: "tabs" });
   const search = h("input", {
     type: "text",
+    class: "pr-search",
     placeholder: "Filtrar por titulo, repo ou numero...",
     oninput: (e) => { state.text = e.target.value.toLowerCase(); draw(); },
   });
@@ -130,25 +123,9 @@ export async function mount(el, ctx) {
     }
   }
 
-  function counts() {
-    const out = { all: state.items.length, open: 0, draft: 0, merged: 0, closed: 0 };
-    for (const pr of state.items) out[category(pr)] += 1;
-    return out;
-  }
-
-  function drawTabs() {
-    const c = counts();
-    tabs.replaceChildren(...TABS.map((t) => h("button", {
-      class: `tab${state.filter === t.id ? " on" : ""}`,
-      onclick: () => { state.filter = t.id; draw(); },
-    }, t.label, h("span", { class: "muted small" }, ` ${c[t.id] ?? 0}`))));
-  }
-
   function draw() {
-    drawTabs();
     const rows = state.items
       .filter((pr) => {
-        if (state.filter !== "all" && category(pr) !== state.filter) return false;
         if (!state.text) return true;
         return `${pr.repo} ${pr.number} ${pr.title}`.toLowerCase().includes(state.text);
       })
@@ -188,9 +165,6 @@ export async function mount(el, ctx) {
         h("a", { href: "https://github.com/pulls?q=is%3Apr+author%3A%40me", target: "_blank", rel: "noopener" }, "Abrir no GitHub"),
         h("button", { onclick: () => load(true) }, "Atualizar"))),
     h("div", { class: "row" }, search),
-    tabs,
-    h("div", { class: "muted small pr-order-note" },
-      "Prioridade: reprovados → aguardando review → aprovados (nao mergeados) → drafts → abertos → mergeados/fechados."),
     body,
   );
   await load();
