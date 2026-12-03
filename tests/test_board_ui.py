@@ -98,7 +98,7 @@ class ExtensionAssetTests(Base):
             self.assertTrue(mods[mid]["enabled"], mid)
             self.assertTrue(mods[mid]["submodules"][0]["nav"], mid)
         # Extensoes de recurso nao criam item no menu lateral.
-        self.assertEqual({n["path"] for n in self.view()["nav"]}, {"/board", "/reviews", "/my-prs", "/daily"})
+        self.assertEqual({n["path"] for n in self.view()["nav"]}, {"/board", "/reviews", "/my-prs", "/daily", "/do-apps"})
 
     def test_feature_assets_are_served_from_their_modules(self):
         self.put("/api/units/discord-theme.theme", {"on": True})
