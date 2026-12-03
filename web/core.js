@@ -39,6 +39,43 @@ const link = (href, label, extra) => h("a", { href, "data-link": "", class: `nav
 
 const isSetup = (path) => path === "/modules" || path.startsWith("/modules/") || path === "/conexoes";
 
+// --- icones da sidebar (SVG no namespace correto) ---------------------------
+const SVG_NS = "http://www.w3.org/2000/svg";
+function svgEl(tag, attrs) {
+  const el = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs || {})) el.setAttribute(k, v);
+  return el;
+}
+
+function sideIcon(href, title, shapes) {
+  const svg = svgEl("svg", {
+    viewBox: "0 0 24 24",
+    width: 18,
+    height: 18,
+    fill: "none",
+    stroke: "currentColor",
+    "stroke-width": 1.8,
+    "stroke-linecap": "round",
+    "stroke-linejoin": "round",
+    "aria-hidden": "true",
+  });
+  for (const [tag, attrs] of shapes) svg.append(svgEl(tag, attrs));
+  return h("a", { href, "data-link": "", class: "side-icon", title, "aria-label": title }, svg);
+}
+
+// Peca de quebra-cabeca (Extensoes).
+const ICON_PUZZLE = [
+  ["path", { d: "M20.5 11H19V7a2 2 0 0 0-2-2h-4V3.5a2.5 2.5 0 0 0-5 0V5H4a2 2 0 0 0-2 2v3.8h1.7a2 2 0 0 1 0 4H2V19a2 2 0 0 0 2 2h3.8v-1.7a2 2 0 0 1 4 0V21H16a2 2 0 0 0 2-2v-4h1.5a2.5 2.5 0 0 0 0-5z" }],
+];
+
+// Plugue com cabo: dois pinos, corpo arredondado e cabo (Conexoes).
+const ICON_PLUG = [
+  ["path", { d: "M9 3v4" }],
+  ["path", { d: "M15 3v4" }],
+  ["path", { d: "M7 7h10v3a5 5 0 0 1-10 0V7z" }],
+  ["path", { d: "M12 15v6" }],
+];
+
 function sideFoot(ghProblem) {
   const panel = h("div", { class: "side-panel", hidden: true },
     link("/modules", "Extensoes"),
@@ -51,21 +88,49 @@ function sideFoot(ghProblem) {
   const onPath = isSetup(location.pathname);
   return h("div", { class: "side-foot" },
     panel,
+    h("div", { class: "side-icons" },
+      sideIcon("/modules", "Extensoes", ICON_PUZZLE),
+      sideIcon("/conexoes", "Conexoes", ICON_PLUG)),
     h("button", {
-      class: `side-btn${onPath ? " on" : ""}`,
+      class: `side-btn side-integrations${onPath ? " on" : ""}`,
       onclick: () => { panel.hidden = !panel.hidden; },
     }, "Integracoes", ghProblem ? pill("!", "warn") : null),
+    h("button", {
+      class: "side-btn side-theme",
+      onclick: () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"),
+    }, "Alternar tema"),
     h("span", { class: "side-ver" }, `v${view.version}`));
 }
 
+let sideSignature = "";
+
+function updateSideActive() {
+  for (const a of $side.querySelectorAll("a[data-link]")) {
+    const href = (a.getAttribute("href") || "").split("?")[0];
+    a.classList.toggle("on", href === location.pathname);
+  }
+  const setupBtn = $side.querySelector(".side-integrations");
+  if (setupBtn) setupBtn.classList.toggle("on", isSetup(location.pathname));
+}
+
 function renderSide() {
+  const ghProblem = !view.github.ok || view.modules.some((m) => m.enabled && m.gh_missing.length);
+  const signature = JSON.stringify({
+    nav: view.nav,
+    ghProblem,
+    version: view.version,
+  });
+  if ($side.firstChild && signature === sideSignature) {
+    updateSideActive();
+    return;
+  }
+  sideSignature = signature;
   const groups = new Map();
   for (const n of view.nav) {
     const g = n.group || "App";
     if (!groups.has(g)) groups.set(g, []);
     groups.get(g).push(n);
   }
-  const ghProblem = !view.github.ok || view.modules.some((m) => m.enabled && m.gh_missing.length);
   fill($side,
     h("div", { class: "brand" }, "Easy", h("span", null, "Work")),
     ...[...groups].flatMap(([g, items]) => [
@@ -73,6 +138,7 @@ function renderSide() {
       ...items.map((n) => link(n.path, n.label)),
     ]),
     sideFoot(ghProblem));
+  updateSideActive();
 }
 
 async function loadView() {
@@ -84,7 +150,7 @@ async function route() {
   await loadGlobals();
   renderSide();
   const path = location.pathname;
-  $main.replaceChildren(h("div", { class: "skeleton" }, "Carregando..."));
+  window.dispatchEvent(new CustomEvent("easywork:route", { detail: { path } }));
   try {
     if (path === "/" ) {
       return navigate(view.nav[0] ? view.nav[0].path : "/modules");
@@ -155,17 +221,31 @@ function pageModuleSettings(id) {
   if (!m) throw new ApiErr(404, { error: { message: "Extensao inexistente" } });
   const inputs = m.config.map((f) => {
     const secret = f.secret === true || f.type === "password";
-    const kind = f.type === "boolean" ? "boolean" : f.type === "color" ? "color" : secret ? "secret" : f.type === "number" ? "number" : "text";
-    const attrs = {
-      type: kind === "boolean" ? "checkbox" : kind === "color" ? "color" : kind === "secret" ? "password" : kind === "number" ? "number" : "text",
-    };
-    if (kind === "boolean") attrs.checked = f.value === true;
-    else attrs.value = secret ? "" : f.value == null ? "" : String(f.value);
-    if (secret) {
-      attrs.autocomplete = "off";
-      attrs.placeholder = f.env ? "chave via ambiente" : f.has_value ? "•••• (salvo)" : "";
+    const kind = f.type === "boolean" ? "boolean"
+      : f.type === "color" ? "color"
+        : f.type === "select" ? "select"
+          : secret ? "secret"
+            : f.type === "number" ? "number" : "text";
+    let el;
+    if (kind === "select") {
+      el = h("select", null, (f.options || []).map((opt) => {
+        const value = String(typeof opt === "object" ? opt.value : opt);
+        const label = typeof opt === "object" ? (opt.label || value) : value;
+        return h("option", { value, selected: String(f.value ?? "") === value }, label);
+      }));
+    } else {
+      const attrs = {
+        type: kind === "boolean" ? "checkbox" : kind === "color" ? "color" : kind === "secret" ? "password" : kind === "number" ? "number" : "text",
+      };
+      if (kind === "boolean") attrs.checked = f.value === true;
+      else attrs.value = secret ? "" : f.value == null ? "" : String(f.value);
+      if (secret) {
+        attrs.autocomplete = "off";
+        attrs.placeholder = f.env ? "chave via ambiente" : f.has_value ? "•••• (salvo)" : "";
+      }
+      el = h("input", attrs);
     }
-    return { f, secret, kind, el: h("input", attrs) };
+    return { f, secret, kind, el };
   });
   const msg = h("span", { class: "muted small" });
   const save = async () => {

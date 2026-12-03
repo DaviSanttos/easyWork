@@ -100,6 +100,7 @@ export function initEnhanceAnimations() {
     new MutationObserver(() => scheduleNav()).observe(side, { childList: true, subtree: true });
   }
   window.addEventListener("resize", () => scheduleNav());
+  window.addEventListener("easywork:route", () => scheduleNav());
   window.addEventListener("easywork:modules", (event) => {
     enabled = moduleIsOn(event.detail);
     apply();

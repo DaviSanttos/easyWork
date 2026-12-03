@@ -21,3 +21,7 @@ O EasyWork e um app **local** (`127.0.0.1`). Nao foi feito para ficar exposto na
 ## Reportar vulnerabilidade
 
 Abra um issue privado ou envie um e-mail ao mantenedor do fork. Descreva passos para reproduzir e impacto. Evite detalhes de exploit publico antes de um fix, se preferir coordenacao privada.
+
+## Terminais (`terminals`)
+
+A extensao **Terminais** executa comandos locais arbitrarios (`sh -lc`) com os privilegios do seu usuario. Ela e desligada por padrao e so deve ser ativada com scripts que voce mesmo escreveu ou revisou. O app continua em `127.0.0.1`, com CSRF nas acoes de escrita, mas nao sandboxa os processos.

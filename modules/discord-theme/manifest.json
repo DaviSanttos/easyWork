@@ -1,10 +1,23 @@
 {
   "id": "discord-theme",
   "name": "Discord Theme",
-  "version": "0.1.0",
-  "description": "Tema escuro no estilo Discord para toda a aplicacao, com barra lateral, cards e acento blurple.",
+  "version": "0.2.0",
+  "description": "Tema escuro no estilo Discord para toda a aplicacao, com variantes de cor (Dracula, Light e High Contrast).",
   "permissions": [],
-  "config": [],
+  "config": [
+    {
+      "key": "variant",
+      "label": "Variante de cores",
+      "type": "select",
+      "default": "default",
+      "options": [
+        { "value": "default", "label": "Discord (atual)" },
+        { "value": "dracula", "label": "Dracula" },
+        { "value": "light", "label": "Light Discord" },
+        { "value": "high-contrast", "label": "High Contrast" }
+      ]
+    }
+  ],
   "global": "ui/global.js",
   "submodules": [
     {

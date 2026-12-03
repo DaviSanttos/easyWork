@@ -253,7 +253,7 @@ class ServerTests(Base):
 
     def test_modules_and_nav(self):
         data = json.loads(self.call("GET", "/api/modules")[1])
-        self.assertEqual({n["path"] for n in data["nav"]}, {"/board", "/reviews", "/my-prs", "/daily"})
+        self.assertEqual({n["path"] for n in data["nav"]}, {"/board", "/reviews", "/my-prs", "/daily", "/do-apps"})
         self.assertTrue(data["github"]["ok"])
 
     def test_missing_scope_shows_per_module(self):
@@ -266,7 +266,7 @@ class ServerTests(Base):
     def test_toggle_hides_nav_and_blocks_route(self):
         self.call("PUT", "/api/units/pr-review.queue", {"on": False}, self.csrf())
         data = json.loads(self.call("GET", "/api/modules")[1])
-        self.assertEqual({n["path"] for n in data["nav"]}, {"/board", "/my-prs", "/daily"})
+        self.assertEqual({n["path"] for n in data["nav"]}, {"/board", "/my-prs", "/daily", "/do-apps"})
         self.assertEqual(self.call("GET", "/api/m/pr-review/queue")[0], 409)
         self.assertEqual(self.call("GET", "/modules/pr-review/ui/main.js")[0], 404)
 

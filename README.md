@@ -68,6 +68,7 @@ Extensoes de recurso ligadas ao board:
 | `discord-theme` | tema escuro no estilo Discord |
 | `enchance-animations` | movimento sutil em modais, drawer, botoes e entradas ocasionais (respeita reduced motion) |
 | `my-grid` | edicao da ordem da navbar esquerda com arrastar-e-soltar e salvar |
+| `terminals` | gerencia scripts/processos locais, start/stop, logs persistentes e picker de arquivos |
 
 Cada recurso do `perfectview` e um submodulo independente na aba **Extensoes**.
 
