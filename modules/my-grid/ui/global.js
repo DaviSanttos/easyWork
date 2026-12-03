@@ -149,11 +149,24 @@ function ensurePanel(root) {
   return panel;
 }
 
+function onExtensionsPage() {
+  return location.pathname === "/modules";
+}
+
 function applyLayout() {
   const root = side();
   if (!root || !enabled) return;
   ensureCss();
-  ensureToggle(root);
+  if (onExtensionsPage()) {
+    ensureToggle(root);
+  } else {
+    if (editing) {
+      editing = false;
+      cleanupDrag();
+    }
+    root.querySelector(".ew-mygrid-toggle")?.remove();
+    root.querySelector(".ew-mygrid-panel")?.remove();
+  }
 
   const shouldFlatten = editing || savedOrder.length > 0;
   root.classList.toggle("ew-mygrid-flat", shouldFlatten);
@@ -176,7 +189,7 @@ function applyLayout() {
 }
 
 function enterEdit() {
-  if (!enabled) return;
+  if (!enabled || !onExtensionsPage()) return;
   editing = true;
   const root = side();
   if (!root) return;
@@ -257,6 +270,7 @@ export function initMyGrid() {
       schedule();
     }).observe(root, { childList: true, subtree: true });
   }
+  window.addEventListener("easywork:route", () => applyLayout());
   window.addEventListener("easywork:modules", (event) => {
     enabled = moduleIsOn(event.detail);
     if (!enabled) {

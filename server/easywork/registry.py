@@ -242,6 +242,11 @@ def set_config(m: Module, values: dict[str, Any]) -> dict[str, Any]:
             val = str(val).strip()
             if not re.match(r"^[\w.@/ :+,\-]{1,2000}$", val):
                 raise RegistryError(f"{key}: valor invalido")
+        elif typ == "select":
+            val = str(val).strip()
+            allowed = [str(o.get("value")) for o in f.get("options", []) if isinstance(o, dict)]
+            if allowed and val not in allowed:
+                raise RegistryError(f"{key}: opcao invalida")
         else:
             val = str(val).strip()
             if not re.match(r"^[\w.@/ :+-]{1,120}$", val):

@@ -76,6 +76,7 @@ h2 { font-size: 15px; margin: 0 0 10px; }
 .side-panel { display: flex; flex-direction: column; gap: 2px; padding: 6px; margin-bottom: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
 .side-panel[hidden] { display: none; }
 .side-panel .nav-link { padding: 8px 10px; font-size: 13px; }
+.side-icons { display: none; }
 .side-btn {
   width: 100%; display: flex; align-items: center; gap: 8px; justify-content: flex-start;
   padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2);

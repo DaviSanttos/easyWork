@@ -198,6 +198,15 @@ class ExtensionAssetTests(Base):
         mods = {m["id"]: m for m in self.view()["modules"]}
         self.assertEqual(mods["my-grid"]["global"], "/modules/my-grid/ui/global.js")
 
+    def test_discord_variant_config(self):
+        status, _, raw = self.get("/api/modules/discord-theme/config")
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(raw), {"variant": "default"})
+        status, body = self.put("/api/modules/discord-theme/config", {"variant": "dracula"})
+        self.assertEqual(status, 200)
+        self.assertEqual(body["variant"], "dracula")
+        self.assertEqual(self.put("/api/modules/discord-theme/config", {"variant": "neon"})[0], 400)
+
     def test_perfectview_config_defaults(self):
         status, _, raw = self.get("/api/modules/perfectview/config")
         self.assertEqual(status, 200)

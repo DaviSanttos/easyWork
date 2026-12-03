@@ -18,6 +18,26 @@ html.ew-discord[data-theme="light"] {
   --bad-soft: rgba(242, 63, 67, 0.18);
   --shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
   --radius: 8px;
+  --dc-side-border: #1f2023;
+  --dc-bright: #fff;
+  --dc-on-accent: #fff;
+  --dc-hover: #35373c;
+  --dc-active: #404249;
+  --dc-faint: #949ba4;
+  --dc-label: #dbdee1;
+  --dc-border-strong: #4e5058;
+  --dc-input: #1e1f22;
+  --dc-input-border: #111214;
+  --dc-scroll: #1a1b1e;
+  --dc-blurple-hover: #4752c4;
+  --dc-purple: #a78bfa;
+  --dc-selection: rgba(88, 101, 242, 0.45);
+  --dc-label-bg: rgba(255, 255, 255, 0.05);
+  --dc-label-border: rgba(255, 255, 255, 0.09);
+  --dc-border-soft: rgba(255, 255, 255, 0.055);
+  --dc-card-shadow: rgba(0, 0, 0, 0.18);
+  --dc-gradient-1: rgba(88, 101, 242, 0.10);
+  --dc-gradient-2: rgba(235, 69, 158, 0.05);
   color-scheme: dark;
 }
 
@@ -26,13 +46,131 @@ html.ew-discord body {
   font-family: "gg sans", "Noto Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
+/* Variantes de cor. O padrao (sem atributo) continua sendo o Discord atual. */
+html.ew-discord[data-discord-variant="dracula"] {
+  --bg: #282a36;
+  --panel: #21222c;
+  --panel-2: #191a21;
+  --line: #44475a;
+  --text: #f8f8f2;
+  --muted: #6272a4;
+  --accent: #bd93f9;
+  --accent-soft: rgba(189, 147, 249, 0.22);
+  --ok: #50fa7b;
+  --ok-soft: rgba(80, 250, 123, 0.16);
+  --warn: #f1fa8c;
+  --warn-soft: rgba(241, 250, 140, 0.16);
+  --bad: #ff5555;
+  --bad-soft: rgba(255, 85, 85, 0.16);
+  --shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  --dc-side-border: #191a21;
+  --dc-bright: #f8f8f2;
+  --dc-on-accent: #282a36;
+  --dc-hover: #44475a;
+  --dc-active: #44475a;
+  --dc-faint: #6272a4;
+  --dc-label: #f8f8f2;
+  --dc-border-strong: #6272a4;
+  --dc-input: #191a21;
+  --dc-input-border: #44475a;
+  --dc-scroll: #191a21;
+  --dc-blurple-hover: #a679e8;
+  --dc-purple: #ff79c6;
+  --dc-selection: rgba(189, 147, 249, 0.45);
+  --dc-label-bg: rgba(255, 255, 255, 0.055);
+  --dc-label-border: rgba(255, 255, 255, 0.1);
+  --dc-border-soft: rgba(255, 255, 255, 0.06);
+  --dc-card-shadow: rgba(0, 0, 0, 0.24);
+  --dc-gradient-1: rgba(189, 147, 249, 0.12);
+  --dc-gradient-2: rgba(255, 121, 198, 0.06);
+  color-scheme: dark;
+}
+
+html.ew-discord[data-discord-variant="light"] {
+  --bg: #f2f3f5;
+  --panel: #ffffff;
+  --panel-2: #e3e5e8;
+  --line: #d4d7dc;
+  --text: #060607;
+  --muted: #5c5e66;
+  --accent: #5865f2;
+  --accent-soft: rgba(88, 101, 242, 0.12);
+  --ok: #248046;
+  --ok-soft: rgba(36, 128, 70, 0.12);
+  --warn: #b38200;
+  --warn-soft: rgba(179, 130, 0, 0.12);
+  --bad: #da373c;
+  --bad-soft: rgba(218, 55, 60, 0.12);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  --dc-side-border: #e3e5e8;
+  --dc-bright: #060607;
+  --dc-on-accent: #fff;
+  --dc-hover: #e3e5e8;
+  --dc-active: #d7d9dd;
+  --dc-faint: #5c5e66;
+  --dc-label: #313338;
+  --dc-border-strong: #b5bac1;
+  --dc-input: #ffffff;
+  --dc-input-border: #d4d7dc;
+  --dc-scroll: #c4c7cc;
+  --dc-blurple-hover: #4752c4;
+  --dc-purple: #7c3aed;
+  --dc-selection: rgba(88, 101, 242, 0.2);
+  --dc-label-bg: rgba(6, 6, 7, 0.06);
+  --dc-label-border: rgba(6, 6, 7, 0.12);
+  --dc-border-soft: rgba(6, 6, 7, 0.08);
+  --dc-card-shadow: rgba(0, 0, 0, 0.08);
+  --dc-gradient-1: rgba(88, 101, 242, 0.08);
+  --dc-gradient-2: rgba(235, 69, 158, 0.04);
+  color-scheme: light;
+}
+
+html.ew-discord[data-discord-variant="high-contrast"] {
+  --bg: #000000;
+  --panel: #0a0a0a;
+  --panel-2: #141414;
+  --line: #5a5a5a;
+  --text: #ffffff;
+  --muted: #d0d0d0;
+  --accent: #8b9bff;
+  --accent-soft: rgba(139, 155, 255, 0.3);
+  --ok: #3ddc84;
+  --ok-soft: rgba(61, 220, 132, 0.2);
+  --warn: #ffd60a;
+  --warn-soft: rgba(255, 214, 10, 0.2);
+  --bad: #ff5c5c;
+  --bad-soft: rgba(255, 92, 92, 0.2);
+  --shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+  --dc-side-border: #9a9a9a;
+  --dc-bright: #ffffff;
+  --dc-on-accent: #000000;
+  --dc-hover: #242424;
+  --dc-active: #303030;
+  --dc-faint: #e0e0e0;
+  --dc-label: #ffffff;
+  --dc-border-strong: #c0c0c0;
+  --dc-input: #000000;
+  --dc-input-border: #9a9a9a;
+  --dc-scroll: #444444;
+  --dc-blurple-hover: #6f7dff;
+  --dc-purple: #d6bcff;
+  --dc-selection: rgba(139, 155, 255, 0.5);
+  --dc-label-bg: rgba(255, 255, 255, 0.08);
+  --dc-label-border: rgba(255, 255, 255, 0.2);
+  --dc-border-soft: rgba(255, 255, 255, 0.12);
+  --dc-card-shadow: rgba(0, 0, 0, 0.4);
+  --dc-gradient-1: rgba(139, 155, 255, 0.1);
+  --dc-gradient-2: rgba(255, 214, 10, 0.04);
+  color-scheme: dark;
+}
+
 html.ew-discord .side {
   background: var(--panel);
-  border-right-color: #1f2023;
+  border-right-color: var(--dc-side-border);
 }
 
 html.ew-discord .brand {
-  color: #fff;
+  color: var(--dc-bright);
   letter-spacing: 0.01em;
 }
 
@@ -41,55 +179,55 @@ html.ew-discord .nav-link {
 }
 
 html.ew-discord .nav-link:hover {
-  background: #35373c;
+  background: var(--dc-hover);
 }
 
 html.ew-discord .nav-link.on {
-  background: #404249;
-  color: #fff;
+  background: var(--dc-active);
+  color: var(--dc-bright);
 }
 
 html.ew-discord .nav-group {
-  color: #949ba4;
+  color: var(--dc-faint);
 }
 
 html.ew-discord .card,
 html.ew-discord .board-card {
   background: var(--panel);
-  border-color: #1f2023;
+  border-color: var(--dc-side-border);
   border-radius: 8px;
 }
 
 html.ew-discord .table th {
-  background: #2b2d31;
-  color: #b5bac1;
-  border-color: #1f2023;
+  background: var(--panel);
+  color: var(--muted);
+  border-color: var(--dc-side-border);
 }
 
 html.ew-discord .table td {
-  border-color: #3f4147;
+  border-color: var(--line);
 }
 
 html.ew-discord .table tbody tr:hover {
-  background: #35373c;
+  background: var(--dc-hover);
 }
 
 /* Tabela: titulos das issues com contraste alto sobre o fundo Discord. */
 html.ew-discord .table .t-title,
 html.ew-discord .table .t-title a {
-  color: #dbdee1;
+  color: var(--dc-label);
 }
 
 html.ew-discord .table .t-title a:hover {
-  color: #f2f3f5;
+  color: var(--text);
   text-decoration: underline;
 }
 
 /* Labels: fundo neutro/translucido e texto claro, com enfase reduzida. */
 html.ew-discord .label {
-  background: rgba(255, 255, 255, 0.05);
-  color: #dbdee1;
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: var(--dc-label-bg);
+  color: var(--dc-label);
+  border: 1px solid var(--dc-label-border);
   border-radius: 999px;
   padding: 0 7px;
   line-height: 1.55;
@@ -114,21 +252,21 @@ html.ew-discord .board-card-labels .label.label-color {
 html.ew-discord button.primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--dc-on-accent);
 }
 
 html.ew-discord button.primary:hover {
-  background: #4752c4;
-  border-color: #4752c4;
+  background: var(--dc-blurple-hover);
+  border-color: var(--dc-blurple-hover);
 }
 
 html.ew-discord .tabs {
-  border-bottom-color: #1f2023;
+  border-bottom-color: var(--dc-side-border);
 }
 
 html.ew-discord .tab.on {
-  background: #404249;
-  color: #fff;
+  background: var(--dc-active);
+  color: var(--dc-bright);
 }
 
 html.ew-discord .pill {
@@ -140,14 +278,14 @@ html.ew-discord .field select,
 html.ew-discord input[type="text"],
 html.ew-discord input[type="number"],
 html.ew-discord select {
-  background: #1e1f22;
-  border-color: #111214;
+  background: var(--dc-input);
+  border-color: var(--dc-input-border);
   color: var(--text);
   border-radius: 6px;
 }
 
 html.ew-discord ::selection {
-  background: rgba(88, 101, 242, 0.45);
+  background: var(--dc-selection);
 }
 
 html.ew-discord ::-webkit-scrollbar {
@@ -156,7 +294,7 @@ html.ew-discord ::-webkit-scrollbar {
 }
 
 html.ew-discord ::-webkit-scrollbar-thumb {
-  background: #1a1b1e;
+  background: var(--dc-scroll);
   border-radius: 8px;
   border: 2px solid var(--panel);
 }
@@ -168,8 +306,8 @@ html.ew-discord ::-webkit-scrollbar-track {
 /* Cards do board: visual do dashboard de tasks (Discord). */
 html.ew-discord body {
   background:
-    radial-gradient(900px 520px at 12% -12%, rgba(88, 101, 242, 0.10), transparent 62%),
-    radial-gradient(700px 420px at 100% 0%, rgba(235, 69, 158, 0.05), transparent 60%),
+    radial-gradient(900px 520px at 12% -12%, var(--dc-gradient-1), transparent 62%),
+    radial-gradient(700px 420px at 100% 0%, var(--dc-gradient-2), transparent 60%),
     var(--bg);
 }
 
@@ -181,20 +319,20 @@ html.ew-discord .board-card {
   position: relative;
   display: block;
   padding: 12px 14px 11px;
-  background: #2b2d31;
-  border: 1px solid #3f4147;
-  border-left: 2px solid var(--card-accent, #5865f2);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--card-accent, var(--accent));
   border-radius: 8px;
   box-shadow: none;
   transition: background 0.14s ease, border-color 0.14s ease, transform 0.12s ease, box-shadow 0.14s ease;
 }
 
 html.ew-discord .board-card:hover {
-  background: #35373c;
-  border-color: #4e5058;
-  border-left-color: var(--card-accent, #5865f2);
+  background: var(--dc-hover);
+  border-color: var(--dc-border-strong);
+  border-left-color: var(--card-accent, var(--accent));
   transform: translateY(-1px);
-  box-shadow: 0 5px 16px rgba(0, 0, 0, 0.18);
+  box-shadow: 0 5px 16px var(--dc-card-shadow);
 }
 
 html.ew-discord .board-card:active {
@@ -208,7 +346,7 @@ html.ew-discord .board-card-top {
 html.ew-discord .board-card-ref {
   font-size: 11.5px;
   font-weight: 600;
-  color: #949ba4;
+  color: var(--dc-faint);
 }
 
 html.ew-discord .board-card-state {
@@ -217,14 +355,14 @@ html.ew-discord .board-card-state {
   letter-spacing: 0.04em;
 }
 
-html.ew-discord .board-card-state.open { color: #23a55a; }
-html.ew-discord .board-card-state.closed { color: #a78bfa; }
+html.ew-discord .board-card-state.open { color: var(--ok); }
+html.ew-discord .board-card-state.closed { color: var(--dc-purple); }
 
 html.ew-discord .board-card-title {
   font-size: 14px;
   font-weight: 500;
   line-height: 1.42;
-  color: #f2f3f5;
+  color: var(--text);
   display: -webkit-box;
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
@@ -232,13 +370,13 @@ html.ew-discord .board-card-title {
 }
 
 html.ew-discord a.board-card-title:hover {
-  color: #f2f3f5;
+  color: var(--text);
   text-decoration: underline;
 }
 
 html.ew-discord .board-card-labels .label {
-  background: rgba(255, 255, 255, 0.05);
-  color: #dbdee1;
+  background: var(--dc-label-bg);
+  color: var(--dc-label);
   border-radius: 999px;
   padding: 1px 7px;
 }
@@ -247,17 +385,83 @@ html.ew-discord .board-card .board-fields {
   margin-top: 9px;
   padding-top: 9px;
   gap: 6px 16px;
-  border-top: 1px solid rgba(255, 255, 255, 0.055);
+  border-top: 1px solid var(--dc-border-soft);
 }
 
 html.ew-discord .board-card .board-field-label {
   font-size: 10px;
   letter-spacing: 0.06em;
-  color: #949ba4;
+  color: var(--dc-faint);
 }
 
 html.ew-discord .board-card .board-field-value {
   font-size: 12.5px;
-  color: #dbdee1;
+  color: var(--dc-label);
 }
 
+/* Rodape da sidebar: atalhos compactos para Extensoes e Conexoes. */
+html.ew-discord .side-icons {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+html.ew-discord .side-icon {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--muted);
+  line-height: 0;
+  text-decoration: none;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+html.ew-discord .side-icon svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+}
+
+html.ew-discord .side-icon:hover {
+  background: var(--dc-hover);
+  border-color: var(--dc-border-strong);
+  color: var(--text);
+  text-decoration: none;
+}
+
+html.ew-discord .side-icon:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+html.ew-discord .side-icon.on {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* O dropdown antigo nao e usado no tema Discord; nunca deve ficar aberto. */
+html.ew-discord .side-integrations {
+  display: none;
+}
+
+html.ew-discord .side-panel {
+  display: none !important;
+}
+
+/* O tema Discord tem paleta propria; o toggle claro/escuro nao se aplica. */
+html.ew-discord .side-theme {
+  display: none;
+}
