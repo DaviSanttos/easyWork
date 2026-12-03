@@ -97,6 +97,9 @@ class ExtensionAssetTests(Base):
             self.assertIn(mid, mods)
             self.assertTrue(mods[mid]["enabled"], mid)
             self.assertTrue(mods[mid]["submodules"][0]["nav"], mid)
+        self.assertIn("terminals", mods)
+        self.assertFalse(mods["terminals"]["enabled"])
+        self.assertTrue(mods["terminals"]["submodules"][0]["nav"])
         # Extensoes de recurso nao criam item no menu lateral.
         self.assertEqual({n["path"] for n in self.view()["nav"]}, {"/board", "/reviews", "/my-prs", "/daily", "/do-apps"})
 
@@ -104,6 +107,7 @@ class ExtensionAssetTests(Base):
         self.put("/api/units/discord-theme.theme", {"on": True})
         self.put("/api/units/enchance-animations.animations", {"on": True})
         self.put("/api/units/my-grid.nav-order", {"on": True})
+        self.put("/api/units/terminals.terminals", {"on": True})
         for path, needle in (
             ("/modules/perfectview/ui/cache.css", ".refresh-dot"),
             ("/modules/perfectview/ui/sort.css", ".sort-arrow"),
@@ -125,6 +129,10 @@ class ExtensionAssetTests(Base):
             ("/modules/enchance-animations/ui/animations.css", "prefers-reduced-motion"),
             ("/modules/my-grid/ui/global.js", "MyGrid"),
             ("/modules/my-grid/ui/main.css", "ew-mygrid-nav"),
+            ("/modules/terminals/ui/main.js", "Terminais"),
+            ("/modules/terminals/ui/main.css", "ewt-timeline"),
+            ("/modules/terminals/ui/global.js", "terminal-log"),
+            ("/modules/terminals/ui/global.css", "tl-modal"),
         ):
             status, ctype, body = self.get(path)
             self.assertEqual(status, 200, path)
@@ -197,6 +205,10 @@ class ExtensionAssetTests(Base):
         self.put("/api/units/my-grid.nav-order", {"on": True})
         mods = {m["id"]: m for m in self.view()["modules"]}
         self.assertEqual(mods["my-grid"]["global"], "/modules/my-grid/ui/global.js")
+        self.assertIsNone(mods["terminals"]["global"])
+        self.put("/api/units/terminals.terminals", {"on": True})
+        mods = {m["id"]: m for m in self.view()["modules"]}
+        self.assertEqual(mods["terminals"]["global"], "/modules/terminals/ui/global.js")
 
     def test_discord_variant_config(self):
         status, _, raw = self.get("/api/modules/discord-theme/config")
@@ -231,6 +243,8 @@ class ExtensionAssetTests(Base):
             ROOT / "modules" / "discord-theme" / "ui" / "global.js",
             ROOT / "modules" / "enchance-animations" / "ui" / "global.js",
             ROOT / "modules" / "my-grid" / "ui" / "global.js",
+            ROOT / "modules" / "terminals" / "ui" / "main.js",
+            ROOT / "modules" / "terminals" / "ui" / "global.js",
         ):
             with tempfile.NamedTemporaryFile("w", suffix=".mjs", delete=False) as tmp:
                 tmp.write(path.read_text())
