@@ -238,6 +238,10 @@ def set_config(m: Module, values: dict[str, Any]) -> dict[str, Any]:
             val = str(val).strip().lower()
             if not re.match(r"^#[0-9a-f]{6}$", val):
                 raise RegistryError(f"{key}: precisa ser uma cor hex (#rrggbb)")
+        elif typ == "list":
+            val = str(val).strip()
+            if not re.match(r"^[\w.@/ :+,\-]{1,2000}$", val):
+                raise RegistryError(f"{key}: valor invalido")
         else:
             val = str(val).strip()
             if not re.match(r"^[\w.@/ :+-]{1,120}$", val):

@@ -91,6 +91,26 @@ export async function mount(el, ctx) {
     }
   }
 
+  let bestOrderCfg = {};
+  if (FEATURES.bestOrder) {
+    try { bestOrderCfg = await ctx.core("/api/modules/perfectview/config") || {}; } catch { /* usa ordem do Project */ }
+  }
+  if (gen !== activeGeneration) return;
+
+  const normalizeStatus = (value) => String(value || "")
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+  const customOrder = String(bestOrderCfg.status_order || "")
+    .split(/[,\n;]+/).map(normalizeStatus).filter(Boolean);
+
+  function customRank(name) {
+    const norm = normalizeStatus(name);
+    for (let i = 0; i < customOrder.length; i += 1) {
+      const entry = customOrder[i];
+      if (norm === entry || norm.startsWith(`${entry} `)) return i;
+    }
+    return -1;
+  }
+
   let me = null;
   try { const s = await ctx.core("/api/github/status"); me = s.ok ? s.viewer.login : null; } catch { /* sem login: so esconde o chip */ }
   if (gen !== activeGeneration) return;
@@ -489,8 +509,11 @@ export async function mount(el, ctx) {
   function bestOrderRows(rows) {
     const rank = (it) => {
       const name = it.status || "";
+      if (!name) return [20000, ""];
+      const custom = customRank(name);
+      if (custom >= 0) return [custom, name];
       const idx = statusOrder.get(name);
-      return [name ? (idx == null ? 10000 : idx) : 20000, name];
+      return [1000 + (idx == null ? 10000 : idx), name];
     };
     return rows
       .map((it, i) => ({ it, i }))

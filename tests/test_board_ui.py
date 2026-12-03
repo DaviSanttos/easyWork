@@ -185,7 +185,11 @@ class ExtensionAssetTests(Base):
     def test_perfectview_config_defaults(self):
         status, _, raw = self.get("/api/modules/perfectview/config")
         self.assertEqual(status, 200)
-        self.assertEqual(json.loads(raw), {"org": "", "repo": "", "preferViewer": True})
+        self.assertEqual(json.loads(raw), {"org": "", "repo": "", "preferViewer": True, "status_order": ""})
+        status, body = self.put("/api/modules/perfectview/config", {"status_order": "Em Andamento, Revisão de PR"})
+        self.assertEqual(status, 200)
+        self.assertEqual(body["status_order"], "Em Andamento, Revisão de PR")
+        self.assertEqual(self.put("/api/modules/perfectview/config", {"status_order": "x; rm -rf"})[0], 400)
 
     def test_every_extension_asset_parses_as_es_module(self):
         node = shutil.which("node")
