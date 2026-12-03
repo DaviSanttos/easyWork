@@ -1,0 +1,29 @@
+{
+  "id": "my-prs",
+  "name": "My PRs",
+  "version": "0.1.0",
+  "description": "Nova aba com os seus pull requests: abertos, drafts, mergeados e fechados.",
+  "permissions": [
+    "github:read-prs"
+  ],
+  "github_scopes": [
+    "repo"
+  ],
+  "config": [],
+  "backend": "backend.py",
+  "submodules": [
+    {
+      "id": "list",
+      "name": "Meus pull requests",
+      "defaultOn": true,
+      "permissions": [
+        "github:read-prs"
+      ],
+      "nav": {
+        "label": "Meus PRs",
+        "path": "/my-prs",
+        "group": "Revisoes"
+      }
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "id": "daily",
+  "name": "Daily",
+  "version": "0.1.0",
+  "description": "Aba para escrever a daily com linhas, copiar tudo e referenciar issues pelo @ com autocomplete.",
+  "permissions": [
+    "github:read-issues"
+  ],
+  "github_scopes": [
+    "repo"
+  ],
+  "config": [
+    {
+      "key": "org",
+      "label": "Daily: organizacao para busca de issues (opcional)",
+      "default": ""
+    },
+    {
+      "key": "repo",
+      "label": "Daily: repositorio para numeros de issue (owner/name)",
+      "default": ""
+    }
+  ],
+  "backend": "backend.py",
+  "submodules": [
+    {
+      "id": "daily",
+      "name": "Daily",
+      "defaultOn": true,
+      "permissions": [
+        "github:read-issues"
+      ],
+      "nav": {
+        "label": "Daily",
+        "path": "/daily",
+        "group": "Dia a dia"
+      }
+    }
+  ]
+}

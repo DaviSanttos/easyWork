@@ -32,7 +32,8 @@ def issue_payload():
         "updatedAt": at(30),
         "closedAt": None,
         "author": {"login": "octocat", "avatarUrl": AVATAR},
-        "body": "Descricao com **forte** e ![print](https://user-images.githubusercontent.com/1/a.png)",
+        "body": "Descricao com **forte** e ![print](https://user-images.githubusercontent.com/1/a.png) e <img alt=\"Image\" src=\"https://github.com/user-attachments/assets/11111111-1111-1111-1111-111111111111\" />",
+        "bodyHTML": "<p><img src=\"https://private-user-images.githubusercontent.com/134/699-11111111-1111-1111-1111-111111111111.png?jwt=a&amp;b=c\" /></p>",
         "milestone": {"title": "v1"},
         "labels": {"nodes": [{"name": "bug", "color": "d73a4a"}]},
         "assignees": {"nodes": [{"login": "octocat", "avatarUrl": AVATAR}]},
@@ -115,7 +116,9 @@ def issue_payload():
             "pageInfo": {"hasNextPage": True},
             "nodes": [
                 {"id": "c2", "author": {"login": "hubot", "avatarUrl": AVATAR},
-                 "body": "Segundo comentario", "createdAt": at(21),
+                 "body": "Segundo comentario <img src=\"https://github.com/user-attachments/assets/22222222-2222-2222-2222-222222222222\" />",
+                 "bodyHTML": "<img src=\"https://private-user-images.githubusercontent.com/134/700-22222222-2222-2222-2222-222222222222.png?jwt=x&amp;y=z\" />",
+                 "createdAt": at(21),
                  "url": "https://github.com/acme/api/issues/7#issuecomment-2",
                  "authorAssociation": "MEMBER"},
                 {"id": "c1", "author": {"login": "octocat", "avatarUrl": AVATAR},
@@ -188,6 +191,9 @@ class IssueServerTests(unittest.TestCase):
         self.assertEqual(issue["author"], {"login": "octocat", "avatar_url": AVATAR})
         self.assertEqual(issue["milestone"], "v1")
         self.assertIn("![print]", issue["body"])
+        self.assertIn("https://private-user-images.githubusercontent.com/134/699-11111111-1111-1111-1111-111111111111.png?jwt=a&b=c", issue["body"])
+        self.assertNotIn("&amp;", issue["body"])
+        self.assertIn("private-user-images", data["comments"][1]["body"])
         self.assertEqual(data["labels"], [{"name": "bug", "color": "d73a4a"}])
         self.assertEqual([a["login"] for a in data["assignees"]], ["octocat"])
         self.assertEqual([r["login"] for r in data["reviewers"]], ["rev1", "rev2", "rev3"])

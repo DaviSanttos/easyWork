@@ -46,9 +46,10 @@ Regras:
 - `default` de `config` deve ser generico (sem org/projeto de ninguem).
 - `requires`: outros submodulos que precisam estar ligados (`["meu-modulo.lista"]`).
 - `sensitive`: lista de permissoes que pedem confirmacao extra na UI (convencao).
-- `nav.path` vira rota SPA; `group` agrupa o menu lateral.
+- `nav.path` vira rota SPA; `group` agrupa o menu lateral. Cada submodulo pode ter o proprio
+  `nav` (`label`, `path`, `group`), entao um modulo pode adicionar uma ou mais abas ao menu.
 - `global`: script ES module carregado no boot **somente quando o modulo esta ligado** (ex.: cursor do site inteiro). E util para extensoes sem `nav`.
-- `config.type`: `number`, `boolean`, `color` ou texto. `secret: true` (com `type: "password"`) guarda a chave localmente e nunca devolve o valor para a UI.
+- `config.type`: `number`, `boolean`, `color`, `list` (texto separado por virgula) ou texto. `secret: true` (com `type: "password"`) guarda a chave localmente e nunca devolve o valor para a UI.
 - Modulos sem `backend.py` funcionam como extensoes de recurso: o board consulta `ctx.units` e liga o comportamento correspondente.
 
 ## backend.py
@@ -101,6 +102,19 @@ Nem toda extensao precisa de `nav` ou `backend.py`. O pacote `perfectview` e um 
 - O modulo consumidor recebe `ctx.units` no `mount()` e verifica `ctx.units.has("perfectview.cards")`.
 - Se o recurso precisar de JS/CSS extra, o consumidor importa `/modules/<id>/ui/...` apenas quando a unidade esta ligada.
 - Assim a extensao aparece em **Integracoes → Extensoes**, pode ser ligada/desligada e continua isolada em `modules/<id>/`.
+
+## Abas proprias (exemplos)
+
+Modulos com `nav` ganham uma aba propria no menu lateral e uma rota SPA. O `backend.py`
+correspondente expoe so leitura; a UI monta a tela no `mount()`.
+
+- `my-prs` — submodulo `list` com `nav: { "label": "Meus PRs", "path": "/my-prs", "group": "Revisoes" }`.
+  O backend serve `GET /prs` (somente leitura) e a UI separa os pull requests em abertos,
+  drafts, mergeados e fechados.
+- `daily` — submodulo `daily` com `nav: { "label": "Daily", "path": "/daily", "group": "Dia a dia" }`.
+  A UI escreve a daily em secoes (ontem, hoje, impedimento), adiciona linhas e copia tudo;
+  o backend serve `GET /search` (somente leitura) para referenciar issues com `@`. Org e repo
+  sao opcionais em `config` e ficam vazios por padrao.
 
 ## Testar
 

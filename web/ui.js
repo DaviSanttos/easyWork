@@ -49,6 +49,22 @@ export function fill(el, ...kids) {
 
 export const pill = (text, tone = "") => h("span", { class: `pill ${tone}` }, text);
 
+/** Label do GitHub com a cor real (hex de 6 digitos, com ou sem #). */
+export function labelChip(name, color) {
+  const el = h("span", { class: "label" }, name);
+  const hex = String(color || "").replace(/^#/, "");
+  if (/^[0-9a-f]{6}$/i.test(hex)) {
+    const r = parseInt(hex.slice(0, 2), 16);
+    const g = parseInt(hex.slice(2, 4), 16);
+    const b = parseInt(hex.slice(4, 6), 16);
+    const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+    el.classList.add("label-color");
+    el.style.setProperty("--label-bg", `#${hex}`);
+    el.style.setProperty("--label-fg", lum > 0.55 ? "#111214" : "#ffffff");
+  }
+  return el;
+}
+
 export function ago(iso) {
   const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
   if (s < 3600) return `${Math.max(1, Math.round(s / 60))} min`;
@@ -242,7 +258,7 @@ function imageToken(tok) {
   if (!m) return null;
   const [, alt, url] = m;
   if (imageAllowed(url)) {
-    return h("img", { src: url, alt, loading: "lazy", referrerpolicy: "no-referrer" });
+    return h("img", { src: url, alt, loading: "eager", referrerpolicy: "no-referrer" });
   }
   // Imagem fora da allowlist vira link (https) ou texto; nunca vira <img>.
   return url.startsWith("https:")
@@ -263,7 +279,7 @@ function htmlImageToken(tag) {
   if (!src) return null;
   const alt = htmlAttr(tag, "alt");
   if (imageAllowed(src)) {
-    return h("img", { src, alt, loading: "lazy", referrerpolicy: "no-referrer" });
+    return h("img", { src, alt, loading: "eager", referrerpolicy: "no-referrer" });
   }
   return src.startsWith("https:")
     ? h("a", { href: src, target: "_blank", rel: "noopener" }, alt || src)
@@ -290,7 +306,7 @@ function inline(text) {
 
 export function md(src) {
   const root = h("div", { class: "md" });
-  let list = null, fence = null;
+  let list = null, tasks = null, fence = null;
   for (const line of String(src || "").split("\n")) {
     if (line.trim().startsWith("```")) {
       if (fence) { root.append(h("pre", null, h("code", null, fence.join("\n")))); fence = null; }
@@ -298,9 +314,20 @@ export function md(src) {
       continue;
     }
     if (fence) { fence.push(line); continue; }
+    const task = line.match(/^\s*(?:[-*]\s+)?\[([ xX])\]\s+(.*)$/);
+    if (task) {
+      if (!tasks) { tasks = h("ul", { class: "md-tasks" }); root.append(tasks); }
+      const done = task[1].toLowerCase() === "x";
+      tasks.append(h("li", { class: `md-task${done ? " done" : ""}` },
+        h("input", { type: "checkbox", checked: done, disabled: true, "aria-label": done ? "concluido" : "pendente" }),
+        h("span", null, ...inline(task[2]))));
+      list = null;
+      continue;
+    }
     const li = line.match(/^\s*[-*]\s+(.*)$/);
-    if (li) { if (!list) { list = h("ul"); root.append(list); } list.append(h("li", null, ...inline(li[1]))); continue; }
+    if (li) { tasks = null; if (!list) { list = h("ul"); root.append(list); } list.append(h("li", null, ...inline(li[1]))); continue; }
     list = null;
+    tasks = null;
     const hd = line.match(/^(#{1,4})\s+(.*)$/);
     if (hd) root.append(h(`h${Math.min(hd[1].length + 2, 5)}`, null, ...inline(hd[2])));
     else if (line.trim()) root.append(h("p", null, ...inline(line)));
