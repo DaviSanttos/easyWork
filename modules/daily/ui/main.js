@@ -24,6 +24,20 @@ function cleanQuery(raw) {
   return String(raw || "").replace(/^issue\s*#?\s*/i, "").replace(/^#/, "").trim();
 }
 
+function escapeLinkText(text) {
+  let depth = 0;
+  let balanced = true;
+  for (const ch of text) {
+    if (ch === "[") depth += 1;
+    else if (ch === "]") {
+      if (depth === 0) { balanced = false; break; }
+      depth -= 1;
+    }
+  }
+  if (depth !== 0) balanced = false;
+  return balanced ? text : text.replace(/([\[\]])/g, "\\$1");
+}
+
 export async function mount(el, ctx) {
   ensureCss();
   const today = new Date();
@@ -97,7 +111,10 @@ export async function mount(el, ctx) {
     const at = before.lastIndexOf("@");
     if (at < 0) return;
     const after = input.value.slice(pos);
-    const label = `[Issue ${item.number}](${item.url})`;
+    const title = String(item.title || "").replace(/\s+/g, " ").trim() || `Issue ${item.number}`;
+    const text = escapeLinkText(title);
+    const url = String(item.url || "").replace(/\)/g, "%29").replace(/\s/g, "%20");
+    const label = `[${text}](${url})`;
     input.value = before.slice(0, at) + label + after;
     const caret = at + label.length;
     try { input.setSelectionRange(caret, caret); } catch { /* ignore */ }
