@@ -95,7 +95,10 @@ export async function mount(el, ctx) {
   let tab = localStorage.getItem("ew-do-tab") || "favorites";
   let snapshot = null;
   let fetching = false;
+  let poll = null;
   const cache = { all: null, favorites: null };
+
+  const stopPoll = () => { if (poll) { clearInterval(poll); poll = null; } };
 
   /** refs fixos — filtro e abas so mexem no conteudo, sem bater na API */
   let $body = null;
@@ -310,9 +313,23 @@ export async function mount(el, ctx) {
 
   const setHint = () => {
     if (!$hint) return;
+    const sec = Number(snapshot?.refresh_sec) || 0;
+    const auto = sec > 0 ? ` Atualiza sozinha a cada ${sec}s (Configurar).` : " Auto desligado (0s em Configurar).";
     $hint.textContent = tab === "favorites"
-      ? "So busca os favoritos na DO. Aba Todos carrega a lista completa."
-      : "Lista completa em cache local. Filtra aqui; Atualizar busca de novo na DO.";
+      ? `Favoritos na DO; Todos carrega a lista completa.${auto} Atualizar e manual.`
+      : `Lista completa.${auto} Filtro e local; Atualizar e manual.`;
+  };
+
+  const startPoll = () => {
+    stopPoll();
+    const sec = Number(snapshot?.refresh_sec) || 0;
+    if (sec <= 0 || !el.isConnected) return;
+    poll = setInterval(() => {
+      if (fetching) return;
+      if (document.querySelector(".do-fav-card.dragging")) return;
+      if (!el.isConnected || document.visibilityState !== "visible") return;
+      fetchFromDo(true, tab, { silent: true });
+    }, Math.max(8, sec) * 1000);
   };
 
   const applyCache = (scope) => {
@@ -322,6 +339,7 @@ export async function mount(el, ctx) {
     syncFavFlags();
     paintBody();
     setFetchedLabel();
+    startPoll();
     return true;
   };
 
@@ -356,13 +374,15 @@ export async function mount(el, ctx) {
   const setFetchedLabel = () => {
     if (!$fetchedAt || !snapshot?.loaded_at) return;
     const kind = snapshot.scope === "favorites" ? "favoritos" : "todos";
-    $fetchedAt.textContent = `${kind} ${ago(new Date(snapshot.loaded_at).toISOString())} atras — Atualizar busca na DO`;
+    const sec = Number(snapshot.refresh_sec) || 0;
+    const auto = sec > 0 ? ` · auto ${sec}s` : "";
+    $fetchedAt.textContent = `${kind} ${ago(new Date(snapshot.loaded_at).toISOString())} atras${auto}`;
   };
 
-  const fetchFromDo = async (refresh, scope = tab) => {
+  const fetchFromDo = async (refresh, scope = tab, { silent = false } = {}) => {
     if (fetching) return;
     fetching = true;
-    if ($refreshBtn) {
+    if (!silent && $refreshBtn) {
       $refreshBtn.disabled = true;
       $refreshBtn.textContent = "Atualizando...";
     }
@@ -373,12 +393,14 @@ export async function mount(el, ctx) {
       syncFavFlags();
       paintBody();
       setFetchedLabel();
+      setHint();
+      startPoll();
     } catch (err) {
-      if (!snapshot) el.replaceChildren(ctx.errorView(err));
-      else alert(err.message);
+      if (!snapshot && !silent) el.replaceChildren(ctx.errorView(err));
+      else if (!silent) alert(err.message);
     } finally {
       fetching = false;
-      if ($refreshBtn) {
+      if (!silent && $refreshBtn) {
         $refreshBtn.disabled = false;
         $refreshBtn.textContent = "Atualizar";
       }
@@ -450,6 +472,8 @@ export async function mount(el, ctx) {
         $body),
     );
   };
+
+  el.addEventListener("ew-unmount", stopPoll, { once: true });
 
   buildShell();
   $body.replaceChildren(h("div", { class: "skeleton" },
