@@ -1,0 +1,966 @@
+/* Terminais: timeline de "node cards" + modais da pagina.
+   z-index 120+ fica acima do Issue Viewer (60/61); o modal global de logs tem z-index proprio. */
+
+.ewt-panel {
+  padding: 0;
+  overflow: hidden;
+}
+
+.ewt-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.ewt-summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ewt-toolbar-spacer {
+  flex: 1;
+}
+
+.ewt-updated {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.ewt-flash {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ewt-flash.ok {
+  background: var(--ok-soft);
+  color: var(--ok);
+  border-color: transparent;
+}
+
+.ewt-flash.warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+  border-color: transparent;
+}
+
+.ewt-flash.bad {
+  background: var(--bad-soft);
+  color: var(--bad);
+  border-color: transparent;
+}
+
+.ewt-flash[hidden] {
+  display: none;
+}
+
+.ewt-conn {
+  margin: 12px 16px 0;
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: 12px;
+}
+
+.ewt-conn[hidden] {
+  display: none;
+}
+
+/* --- timeline ------------------------------------------------------------ */
+
+.ewt-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px;
+  background-image: radial-gradient(var(--line) 1px, transparent 1px);
+  background-size: 18px 18px;
+  background-position: 2px 2px;
+}
+
+.ewt-node {
+  position: relative;
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  gap: 12px;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+/* trilho vertical entre os nodes */
+.ewt-node:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: 18px;
+  top: 40px;
+  bottom: -16px;
+  width: 2px;
+  background: var(--line);
+}
+
+.ewt-node[role="button"] {
+  cursor: pointer;
+}
+
+.ewt-node-rail {
+  display: flex;
+  justify-content: center;
+  padding-top: 2px;
+}
+
+.ewt-node-icon {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  color: var(--accent);
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+}
+
+.ewt-node.running .ewt-node-icon {
+  color: var(--ok);
+  border-color: var(--ok);
+  background: var(--ok-soft);
+}
+
+.ewt-node.exited .ewt-node-icon {
+  color: var(--warn);
+  border-color: var(--warn);
+  background: var(--warn-soft);
+}
+
+.ewt-node.failed .ewt-node-icon {
+  color: var(--bad);
+  border-color: var(--bad);
+  background: var(--bad-soft);
+}
+
+.ewt-node.stopped .ewt-node-icon {
+  color: var(--muted);
+}
+
+.ewt-node-card {
+  position: relative;
+  min-width: 0;
+  padding: 11px 14px 10px;
+  border: 1px solid var(--line);
+  border-left-width: 3px;
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+}
+
+/* conexao curta entre o trilho e o card */
+.ewt-node-card::before,
+.ewt-add-card::before {
+  content: "";
+  position: absolute;
+  left: -14px;
+  top: 19px;
+  width: 13px;
+  height: 2px;
+  background: var(--line);
+}
+
+.ewt-node.running .ewt-node-card {
+  border-left-color: var(--ok);
+}
+
+.ewt-node.exited .ewt-node-card {
+  border-left-color: var(--warn);
+}
+
+.ewt-node.failed .ewt-node-card {
+  border-left-color: var(--bad);
+}
+
+.ewt-node.stopped .ewt-node-card {
+  border-left-color: var(--line);
+}
+
+.ewt-node[role="button"]:hover .ewt-node-card {
+  border-color: var(--accent);
+  background: var(--panel-2);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+}
+
+.ewt-node.running[role="button"]:hover .ewt-node-card {
+  border-left-color: var(--ok);
+}
+
+.ewt-node.exited[role="button"]:hover .ewt-node-card {
+  border-left-color: var(--warn);
+}
+
+.ewt-node.failed[role="button"]:hover .ewt-node-card {
+  border-left-color: var(--bad);
+}
+
+.ewt-node:focus-visible {
+  outline: none;
+}
+
+.ewt-node:focus-visible .ewt-node-card,
+.ewt-node:focus-visible .ewt-add-card {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.ewt-node-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ewt-node-title {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.ewt-node-kind {
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ewt-node-name {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ewt-node-meta {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+/* badge de status */
+.ewt-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 2px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ewt-status.ok {
+  border-color: transparent;
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.ewt-status.warn {
+  border-color: transparent;
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.ewt-status.bad {
+  border-color: transparent;
+  background: var(--bad-soft);
+  color: var(--bad);
+}
+
+.ewt-status-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.ewt-status.is-running .ewt-status-dot {
+  animation: ewt-pulse 1.9s ease-out infinite;
+}
+
+@keyframes ewt-pulse {
+  0% { box-shadow: 0 0 0 0 var(--ok-soft); }
+  70% { box-shadow: 0 0 0 6px transparent; }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+
+.ewt-node-body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  margin-top: 8px;
+}
+
+.ewt-line {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.ewt-cmd {
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+}
+
+.ewt-line-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ewt-cmd .ewt-line-text {
+  color: var(--text);
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 12px;
+}
+
+.ewt-prompt {
+  flex: none;
+  color: var(--ok);
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.ewt-cwd {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.ewt-cwd .ewt-line-text {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+.ewt-folder {
+  flex: none;
+  color: var(--muted);
+}
+
+.ewt-node-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px dashed var(--line);
+}
+
+.ewt-node-hint {
+  flex: 1;
+  min-width: 90px;
+  opacity: 0.85;
+}
+
+.ewt-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.ewt-actions button {
+  padding: 4px 9px;
+  font-size: 12px;
+}
+
+/* --- node tracejado de adicionar ---------------------------------------- */
+
+.ewt-add-node {
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ewt-add-node:hover {
+  border: none;
+}
+
+.ewt-add-icon {
+  color: var(--accent);
+  border-style: dashed;
+  background: var(--panel);
+  font-size: 18px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.ewt-add-node:hover .ewt-add-icon {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.ewt-add-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-height: 62px;
+  padding: 10px 14px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  background: transparent;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.ewt-add-node:hover .ewt-add-card {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.ewt-add-title {
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ewt-add-sub {
+  font-size: 11px;
+}
+
+/* --- estado vazio ------------------------------------------------------- */
+
+.ewt-empty-node .ewt-node-icon {
+  color: var(--muted);
+}
+
+.ewt-empty-card {
+  padding: 16px;
+}
+
+.ewt-empty-card h2 {
+  margin: 0 0 4px;
+  font-size: 15px;
+}
+
+.ewt-empty-card p {
+  margin: 0;
+  max-width: 52ch;
+}
+
+/* --- loading / erro ----------------------------------------------------- */
+
+.ewt-skel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.ewt-skel-node {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.ewt-skel-icon {
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-2);
+}
+
+.ewt-skel-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+
+.ewt-skel-line {
+  height: 10px;
+  border-radius: 5px;
+  background: linear-gradient(90deg, var(--panel-2), var(--line), var(--panel-2));
+  background-size: 200% 100%;
+  animation: ewt-shimmer 1.4s ease-in-out infinite;
+}
+
+.ewt-skel-line.w40 { width: 40%; }
+.ewt-skel-line.w60 { width: 60%; }
+.ewt-skel-line.w80 { width: 80%; }
+
+@keyframes ewt-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.ewt-loading {
+  padding: 18px 10px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.ewt-state-error {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ewt-state-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* --- modal da pagina ---------------------------------------------------- */
+
+.ewt-back {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(5, 7, 12, 0.62);
+  overscroll-behavior: contain;
+}
+
+.ewt-modal {
+  display: flex;
+  flex-direction: column;
+  width: min(640px, 100%);
+  max-height: min(90vh, 920px);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.5);
+  animation: ewt-pop 0.14s ease-out;
+}
+
+.ewt-modal.ewt-wide {
+  width: min(780px, 100%);
+}
+
+.ewt-modal-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.ewt-modal-head h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ewt-x {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 20px;
+  line-height: 1;
+}
+
+.ewt-x:hover {
+  border-color: var(--line);
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+.ewt-modal-body {
+  min-height: 0;
+  padding: 16px 18px;
+  overflow: auto;
+}
+
+.ewt-modal-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 12px 18px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.ewt-foot-hint {
+  max-width: 60%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ewt-foot-spacer {
+  flex: 1;
+}
+
+@keyframes ewt-pop {
+  from { opacity: 0; transform: translateY(8px) scale(0.99); }
+  to { opacity: 1; transform: none; }
+}
+
+/* --- formulario --------------------------------------------------------- */
+
+.ewt-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ewt-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ewt-field-label {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ewt-field input {
+  width: 100%;
+  min-width: 0;
+}
+
+.ewt-field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ewt-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ewt-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.ewt-choose {
+  flex: none;
+  white-space: nowrap;
+}
+
+.ewt-code-tools {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ewt-ghost {
+  padding: 3px 9px;
+  border: 1px dashed var(--accent);
+  border-radius: 7px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.9;
+}
+
+.ewt-ghost:hover:not(:disabled) {
+  border-style: solid;
+  opacity: 1;
+}
+
+.ewt-ghost:disabled {
+  opacity: 0.45;
+}
+
+textarea.ewt-code {
+  width: 100%;
+  min-width: 0;
+  min-height: 170px;
+  padding: 10px 12px;
+  resize: vertical;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  outline: none;
+  background: var(--bg);
+  color: var(--text);
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 12.5px;
+  line-height: 1.5;
+  tab-size: 2;
+}
+
+textarea.ewt-code:focus {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent-soft);
+}
+
+.ewt-form-err {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--bad-soft);
+  color: var(--bad);
+  font-size: 12px;
+}
+
+.ewt-form-err[hidden] {
+  display: none;
+}
+
+/* --- seletor de arquivos/pastas ---------------------------------------- */
+
+.ewt-browse {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ewt-browse-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ewt-path {
+  flex: 1;
+  min-width: 160px;
+  padding: 6px 9px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ewt-browse-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 180px;
+  max-height: min(52vh, 460px);
+  padding: 4px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+}
+
+.ewt-entry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ewt-entry:hover {
+  border-color: var(--line);
+  background: var(--panel-2);
+}
+
+.ewt-entry-ico {
+  flex: none;
+  width: 18px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.ewt-entry.is-dir .ewt-entry-ico {
+  color: var(--accent);
+}
+
+.ewt-entry-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ewt-browse-msg {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--bad-soft);
+  color: var(--bad);
+  font-size: 12px;
+}
+
+.ewt-browse-msg[hidden] {
+  display: none;
+}
+
+.ewt-browse-actions {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 12px 6px;
+}
+
+/* --- responsivo --------------------------------------------------------- */
+
+@media (max-width: 720px) {
+  .ewt-timeline {
+    gap: 14px;
+    padding: 14px 12px;
+  }
+
+  .ewt-node,
+  .ewt-skel-node {
+    grid-template-columns: 32px minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .ewt-node:not(:last-child)::after {
+    left: 15px;
+    top: 34px;
+    bottom: -14px;
+  }
+
+  .ewt-node-icon,
+  .ewt-skel-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    font-size: 11px;
+  }
+
+  .ewt-node-card {
+    padding: 10px 12px;
+  }
+
+  .ewt-node-card::before,
+  .ewt-add-card::before {
+    left: -12px;
+    top: 17px;
+    width: 11px;
+  }
+
+  .ewt-node-hint {
+    min-width: 100%;
+  }
+
+  .ewt-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .ewt-add-card {
+    min-height: 58px;
+  }
+}
+
+@media (max-width: 480px) {
+  .ewt-toolbar {
+    align-items: flex-start;
+  }
+
+  .ewt-updated {
+    width: 100%;
+  }
+
+  .ewt-actions button {
+    flex: 1 1 auto;
+  }
+
+  .ewt-row {
+    flex-direction: column;
+  }
+
+  .ewt-choose {
+    width: 100%;
+  }
+
+  .ewt-foot-hint {
+    max-width: 100%;
+    white-space: normal;
+  }
+
+  .ewt-back {
+    padding: 10px;
+  }
+
+  .ewt-modal {
+    max-height: 94vh;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ewt-status.is-running .ewt-status-dot,
+  .ewt-skel-line {
+    animation: none;
+  }
+
+  .ewt-modal {
+    animation: none;
+  }
+}
