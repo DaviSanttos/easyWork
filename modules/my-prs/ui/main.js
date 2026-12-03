@@ -84,6 +84,13 @@ function decisionPill(value) {
   return null;
 }
 
+function loadingCards() {
+  return h("div", { class: "pr-list" }, Array.from({ length: 6 }, () => h("article", { class: "pr-card pr-skel" },
+    h("div", { class: "ew-skel-line w40" }),
+    h("div", { class: "ew-skel-line" }),
+    h("div", { class: "ew-skel-line w70" }))));
+}
+
 function prCard(pr) {
   return h("article", { class: "pr-card" },
     h("div", { class: "pr-top" },
@@ -113,7 +120,7 @@ export async function mount(el, ctx) {
   });
 
   async function load(refresh = false) {
-    body.replaceChildren(h("div", { class: "skeleton" }, "Carregando pull requests..."));
+    body.replaceChildren(loadingCards());
     try {
       const data = await ctx.api(`/prs${refresh ? "?refresh=1" : ""}`);
       state.items = Array.isArray(data.items) ? data.items : [];

@@ -171,6 +171,13 @@ label.field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; 
 .notice.bad { background: var(--bad-soft); border-color: transparent; }
 .notice h3 { margin: 0 0 4px; font-size: 14px; }
 .skeleton { color: var(--muted); padding: 24px 0; }
+.ew-skel { display: flex; flex-direction: column; gap: 8px; }
+.ew-skel-line { height: 12px; border-radius: 6px; background: var(--panel-2); }
+.ew-skel-line.w40 { width: 40%; }
+.ew-skel-line.w50 { width: 50%; }
+.ew-skel-line.w60 { width: 60%; }
+.ew-skel-line.w70 { width: 70%; }
+.ew-skel-line.w80 { width: 80%; }
 
 /* board */
 .tabs { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--line); margin-bottom: 14px; }

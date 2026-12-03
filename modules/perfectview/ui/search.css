@@ -102,6 +102,11 @@
   display: none;
 }
 
+.fs-skel {
+  pointer-events: none;
+  gap: 6px;
+}
+
 .fs-result {
   display: flex;
   flex-direction: column;

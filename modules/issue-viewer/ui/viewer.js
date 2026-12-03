@@ -45,8 +45,14 @@ const ASSOC = {
 
 let installed = false;
 let active = null;
+let closing = null;
 let serial = 0;
 let moduleEnabled = true;
+
+function motionEnabled() {
+  return document.documentElement.classList.contains("ew-motion")
+    && !(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+}
 
 function ensureCss() {
   if (document.getElementById(CSS_ID)) return;
@@ -423,14 +429,38 @@ function close(restoreFocus = true) {
   if (old.cleanup) {
     try { old.cleanup(); } catch { /* ja removido */ }
   }
-  old.back.remove();
-  old.drawer.remove();
+
+  const finish = () => {
+    old.back.remove();
+    old.drawer.remove();
+    if (closing && closing.drawer === old.drawer) closing = null;
+  };
+
+  if (motionEnabled()) {
+    old.back.classList.add("iv-closing");
+    old.drawer.classList.add("iv-closing");
+    if (closing) {
+      clearTimeout(closing.timer);
+      closing.back.remove();
+      closing.drawer.remove();
+    }
+    closing = { back: old.back, drawer: old.drawer, timer: setTimeout(finish, 230) };
+  } else {
+    finish();
+  }
+
   if (restoreFocus && old.lastFocus && old.lastFocus.isConnected) {
     try { old.lastFocus.focus(); } catch { /* elemento sumiu */ }
   }
 }
 
 function openDrawer(repo, number, link) {
+  if (closing) {
+    clearTimeout(closing.timer);
+    closing.back.remove();
+    closing.drawer.remove();
+    closing = null;
+  }
   if (active) close(false);
   const seq = ++serial;
   const back = h("div", { class: "iv-backdrop", "aria-hidden": "true" });

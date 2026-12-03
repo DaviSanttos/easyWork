@@ -24,6 +24,12 @@ let results = [];
 let activeIndex = -1;
 let searchSeq = 0;
 let searchTimer = 0;
+let closingModal = null;
+
+function motionEnabled() {
+  return document.documentElement.classList.contains("ew-motion")
+    && !(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+}
 
 const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const ORG_RE = /^[A-Za-z0-9-]{1,39}$/;
@@ -82,13 +88,24 @@ function closeModal(restoreFocus = true) {
   activeIndex = -1;
   searchSeq += 1;
   if (searchTimer) { clearTimeout(searchTimer); searchTimer = 0; }
-  back.remove();
+  if (closingModal) { closingModal.remove(); closingModal = null; }
+  if (motionEnabled()) {
+    back.classList.add("fs-closing");
+    closingModal = back;
+    setTimeout(() => {
+      if (closingModal === back) closingModal = null;
+      back.remove();
+    }, 170);
+  } else {
+    back.remove();
+  }
   if (restoreFocus) {
     try { document.body.focus(); } catch { /* sem foco */ }
   }
 }
 
 function openModal() {
+  if (closingModal) { closingModal.remove(); closingModal = null; }
   if (modal) {
     try { input.focus(); input.select(); } catch { /* ignore */ }
     return;
@@ -167,6 +184,16 @@ function renderResults() {
     h("span", { class: "fs-result-title" }, it.title || "(sem titulo)"))));
 }
 
+function renderSearchLoading() {
+  results = [];
+  activeIndex = -1;
+  if (!resultsEl) return;
+  resultsEl.replaceChildren(...[0, 1, 2].map(() => h("div", { class: "fs-result fs-skel" },
+    h("div", { class: "ew-skel-line w50" }),
+    h("div", { class: "ew-skel-line" }))));
+  resultsEl.hidden = false;
+}
+
 function moveActive(delta) {
   if (!results.length) return;
   activeIndex = (activeIndex + delta + results.length) % results.length;
@@ -175,6 +202,7 @@ function moveActive(delta) {
 
 async function liveSearch(text) {
   const seq = ++searchSeq;
+  renderSearchLoading();
   status("Buscando issues...", "muted");
   try {
     const qs = new URLSearchParams({ q: text, limit: "10" });

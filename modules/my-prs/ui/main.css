@@ -1,5 +1,9 @@
 /* My PRs: lista de pull requests do usuario. */
 
+.pr-skel {
+  pointer-events: none;
+}
+
 .pr-groups {
   display: flex;
   flex-direction: column;
