@@ -1,0 +1,26 @@
+{
+  "id": "terminals",
+  "name": "Terminais",
+  "version": "0.1.0",
+  "description": "Roda scripts de terminal por projeto, acompanha a saida ao vivo e para os processos quando precisar.",
+  "permissions": [
+    "terminal:run"
+  ],
+  "backend": "backend.py",
+  "global": "ui/global.js",
+  "submodules": [
+    {
+      "id": "terminals",
+      "name": "Terminais",
+      "defaultOn": false,
+      "permissions": [
+        "terminal:run"
+      ],
+      "nav": {
+        "label": "Terminais",
+        "path": "/terminals",
+        "group": "Ferramentas"
+      }
+    }
+  ]
+}
