@@ -1,4 +1,4 @@
-import { fill, pill, toggle } from "/web/ui.js";
+import { fill, labelChip, pill, toggle } from "/web/ui.js";
 
 const LAYOUT_KEY = "easywork.board.layout"; // "table" | "cards" | "board" (preferencia sua, vale para todas as views)
 const VIEW_KEY = "easywork.board.view";
@@ -159,6 +159,11 @@ export async function mount(el, ctx) {
   const statusSel = h("select", { title: "Status", onchange: (e) => { state.status = e.target.value; sync(); draw(); } });
   const assigneeSel = h("select", { title: "Responsavel", onchange: (e) => { state.assignee = e.target.value; sync(); draw(); } });
   const sync = () => history.replaceState({}, "", urlFor(current.number));
+  // E4EbyE ligado: o filtro "Eu (...)" ja vem selecionado ao abrir o board.
+  if (FEATURES.priority && mineFirst && me && !qs.has("assignee")) {
+    state.assignee = me;
+    sync();
+  }
   const clear = h("button", { class: "linkbtn", onclick: () => { state.status = ""; state.assignee = ""; state.text = ""; search.value = ""; sync(); draw(); } }, "Limpar filtros");
   const seg = h("div", { class: "seg" },
     h("button", { class: layout === "table" ? "on" : "", onclick: () => setLayout("table") }, "Tabela"),
@@ -170,6 +175,7 @@ export async function mount(el, ctx) {
   const mineToggle = toggle(mineFirst, (on) => {
     mineFirst = on;
     localStorage.setItem(MINE_KEY, on ? "1" : "0");
+    if (on && me && !state.assignee) { state.assignee = me; sync(); }
     if (on && shouldLoadAll() && state.next) loadAll();
     else draw();
   }, !me);
@@ -376,7 +382,7 @@ export async function mount(el, ctx) {
     return h("div", { class: "t-title" },
       h("div", { class: "muted small" }, repoRef(it), it.state === "closed" ? " · fechada" : ""),
       h("div", null, link(it)),
-      it.labels.length ? h("div", { class: "meta" }, ...it.labels.map((l) => h("span", { class: "label" }, l))) : null);
+      it.labels.length ? h("div", { class: "meta" }, ...it.labels.map((l) => labelChip(l, it.label_colors?.[l]))) : null);
   }
 
   function valueFor(col, it) {
@@ -395,7 +401,7 @@ export async function mount(el, ctx) {
       case "SUB_ISSUES_PROGRESS":
         return h("span", { class: "muted" }, it.progress ? `${it.progress.completed}/${it.progress.total}` : "");
       case "LABELS":
-        return h("span", null, it.labels.map((l) => h("span", { class: "label" }, l)));
+        return h("span", null, it.labels.map((l) => labelChip(l, it.label_colors?.[l])));
       case "REPOSITORY":
         return h("span", { class: "muted" }, it.repo);
       default:
@@ -412,7 +418,7 @@ export async function mount(el, ctx) {
     return h("div", { class: "item" },
       h("div", { class: "meta" }, repoRef(it), it.type === "PullRequest" ? pill("PR", "accent") : null),
       h("span", { class: "t" }, link(it)),
-      h("div", { class: "meta" }, ...it.labels.map((l) => h("span", { class: "label" }, l)), ...it.assignees.map((a) => h("span", null, `@${a}`))));
+      h("div", { class: "meta" }, ...it.labels.map((l) => labelChip(l, it.label_colors?.[l])), ...it.assignees.map((a) => h("span", null, `@${a}`))));
   }
 
   function columns() {

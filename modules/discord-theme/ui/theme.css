@@ -74,6 +74,28 @@ html.ew-discord .table tbody tr:hover {
   background: #35373c;
 }
 
+/* Tabela: titulos das issues com contraste alto sobre o fundo Discord. */
+html.ew-discord .table .t-title,
+html.ew-discord .table .t-title a {
+  color: #dbdee1;
+}
+
+html.ew-discord .table .t-title a:hover {
+  color: #f2f3f5;
+  text-decoration: underline;
+}
+
+/* Labels: fundo neutro/translucido e texto claro. A cor real da label do
+   GitHub nao vem no payload do board, entao nao ha como aplica-la so via CSS. */
+html.ew-discord .label {
+  background: rgba(255, 255, 255, 0.075);
+  color: #dbdee1;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 999px;
+  padding: 0 7px;
+  line-height: 1.55;
+}
+
 html.ew-discord button.primary {
   background: var(--accent);
   border-color: var(--accent);

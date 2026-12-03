@@ -91,7 +91,7 @@ class FakeGh:
                 "content": {"number": 7, "title": "Bug <img src=x onerror=alert(1)>",
                             "html_url": "https://github.com/acme/api/issues/7",
                             "repository_url": "https://api.github.com/repos/acme/api",
-                            "assignees": [{"login": "octocat"}], "labels": [{"name": "bug"}]},
+                            "assignees": [{"login": "octocat"}], "labels": [{"name": "bug", "color": "d73a4a"}]},
                 "fields": [
                     {"id": 5, "name": "Status", "value": {"name": {"raw": "Em andamento"}, "color": "BLUE"}},
                     {"id": 6, "name": "Linked pull requests", "value": [
@@ -253,7 +253,7 @@ class ServerTests(Base):
 
     def test_modules_and_nav(self):
         data = json.loads(self.call("GET", "/api/modules")[1])
-        self.assertEqual({n["path"] for n in data["nav"]}, {"/board", "/reviews"})
+        self.assertEqual({n["path"] for n in data["nav"]}, {"/board", "/reviews", "/my-prs", "/daily"})
         self.assertTrue(data["github"]["ok"])
 
     def test_missing_scope_shows_per_module(self):
@@ -266,7 +266,7 @@ class ServerTests(Base):
     def test_toggle_hides_nav_and_blocks_route(self):
         self.call("PUT", "/api/units/pr-review.queue", {"on": False}, self.csrf())
         data = json.loads(self.call("GET", "/api/modules")[1])
-        self.assertEqual([n["path"] for n in data["nav"]], ["/board"])
+        self.assertEqual({n["path"] for n in data["nav"]}, {"/board", "/my-prs", "/daily"})
         self.assertEqual(self.call("GET", "/api/m/pr-review/queue")[0], 409)
         self.assertEqual(self.call("GET", "/modules/pr-review/ui/main.js")[0], 404)
 
@@ -300,6 +300,8 @@ class ServerTests(Base):
         item = page["items"][0]
         self.assertEqual((item["status"], item["repo"], item["assignees"]), ("Em andamento", "acme/api", ["octocat"]))
         self.assertEqual(item["status_color"], "BLUE")
+        self.assertEqual(item["labels"], ["bug"])
+        self.assertEqual(item["label_colors"], {"bug": "d73a4a"})
         self.assertEqual(item["prs"], [{"url": "https://github.com/acme/api/pull/9", "repo": "acme/api", "number": 9}])
         self.assertEqual(item["progress"]["completed"], 1)
         self.assertEqual(page["next"], "CUR1")

@@ -89,6 +89,17 @@ O agente usa `--permission-mode dontAsk` com allowlist de leitura. No modo exter
 ferramentas: o prompt leva a skill e o diff. Review publicado/aprovado continua no GitHub
 ("Finish your review").
 
+### `my-prs`
+
+Aba **Meus PRs** (grupo Revisoes): seus pull requests separados em abertos, drafts, mergeados
+e fechados. Backend `GET /prs`, somente leitura.
+
+### `daily`
+
+Aba **Daily** (grupo Dia a dia): escreve a daily em secoes (ontem, hoje, impedimento), adiciona
+linhas e copia tudo; `@` referencia issues (ex.: `@Issue 2039`). Backend `GET /search`, somente
+leitura; org/repo opcionais na config.
+
 ## Estrutura
 
 ```

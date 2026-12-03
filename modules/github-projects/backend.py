@@ -90,6 +90,16 @@ def normalize_item(it: dict[str, Any]) -> dict[str, Any]:
             raw[str(f["name"])] = f.get("value")
     status_val = raw.get("Status")
     progress = raw.get("Sub-issues progress")
+    labels: list[str] = []
+    label_colors: dict[str, str] = {}
+    for label in content.get("labels") or []:
+        if not isinstance(label, dict) or not label.get("name"):
+            continue
+        name = str(label["name"])
+        labels.append(name)
+        color = str(label.get("color") or "").lstrip("#")
+        if color:
+            label_colors[name] = color
     return {
         "id": it.get("id"),
         "type": it.get("content_type"),
@@ -99,7 +109,8 @@ def normalize_item(it: dict[str, Any]) -> dict[str, Any]:
         "state": content.get("state"),
         "repo": _repo(content),
         "assignees": [a.get("login") for a in content.get("assignees") or [] if isinstance(a, dict)],
-        "labels": [l.get("name") for l in content.get("labels") or [] if isinstance(l, dict)],
+        "labels": labels,
+        "label_colors": label_colors,
         "status": fields.get("Status", ""),
         "status_color": status_val.get("color") if isinstance(status_val, dict) else None,
         "prs": _prs(raw.get("Linked pull requests")),

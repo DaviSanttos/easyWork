@@ -91,8 +91,12 @@ class ExtensionAssetTests(Base):
         for mid in ("perfectview", "issue-viewer", "ai-providers", "pegasus-cursor"):
             self.assertTrue(mods[mid]["enabled"], mid)
         self.assertFalse(mods["discord-theme"]["enabled"])
+        for mid in ("my-prs", "daily"):
+            self.assertIn(mid, mods)
+            self.assertTrue(mods[mid]["enabled"], mid)
+            self.assertTrue(mods[mid]["submodules"][0]["nav"], mid)
         # Extensoes de recurso nao criam item no menu lateral.
-        self.assertEqual([n["path"] for n in self.view()["nav"]], ["/board", "/reviews"])
+        self.assertEqual({n["path"] for n in self.view()["nav"]}, {"/board", "/reviews", "/my-prs", "/daily"})
 
     def test_feature_assets_are_served_from_their_modules(self):
         self.put("/api/units/discord-theme.theme", {"on": True})
@@ -103,6 +107,10 @@ class ExtensionAssetTests(Base):
             ("/modules/perfectview/ui/cards.js", "renderCards"),
             ("/modules/perfectview/ui/global.js", "4Speed"),
             ("/modules/perfectview/ui/search.css", ".fs-modal"),
+            ("/modules/my-prs/ui/main.js", "Meus PRs"),
+            ("/modules/my-prs/ui/main.css", ".pr-card"),
+            ("/modules/daily/ui/main.js", "Daily"),
+            ("/modules/daily/ui/main.css", ".daily-suggest"),
             ("/modules/issue-viewer/ui/viewer.js", "installIssueViewer"),
             ("/modules/issue-viewer/ui/viewer.css", ".iv-drawer"),
             ("/modules/pegasus-cursor/ui/global.js", "Pegasus"),
@@ -187,6 +195,8 @@ class ExtensionAssetTests(Base):
             BOARD_UI / "main.js",
             ROOT / "modules" / "perfectview" / "ui" / "cards.js",
             ROOT / "modules" / "perfectview" / "ui" / "global.js",
+            ROOT / "modules" / "my-prs" / "ui" / "main.js",
+            ROOT / "modules" / "daily" / "ui" / "main.js",
             ROOT / "modules" / "issue-viewer" / "ui" / "viewer.js",
             ROOT / "modules" / "pegasus-cursor" / "ui" / "global.js",
             ROOT / "modules" / "discord-theme" / "ui" / "global.js",
