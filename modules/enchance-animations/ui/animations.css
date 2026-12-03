@@ -198,10 +198,6 @@ html.ew-motion .skeleton::after {
 }
 
 /* Indicador deslizante da aba ativa no menu lateral. */
-html.ew-motion .side {
-  position: relative;
-}
-
 html.ew-motion .side .nav-link {
   position: relative;
   z-index: 1;
