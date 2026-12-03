@@ -105,6 +105,21 @@ class RunStore:
         return {k: {f: v.get(f) for f in ("id", "key", "status", "started", "ended", "cost", "rc_count")}
                 for k, v in best.items()}
 
+    def list_active(self, kind: str) -> list[dict[str, Any]]:
+        """Execucoes em andamento (running), mais recentes primeiro."""
+        runs = {r["id"]: r for r in self._load_disk()}
+        with self._lock:
+            runs.update({k: dict(v) for k, v in self._runs.items()})
+        out = []
+        for r in runs.values():
+            if r.get("kind") != kind or r.get("status") != "running":
+                continue
+            if r["id"] not in self._runs:
+                continue
+            out.append(dict(r))
+        out.sort(key=lambda r: r.get("started") or 0, reverse=True)
+        return out
+
     # -- execucao -----------------------------------------------------
     def start(self, *, kind: str, key: str, label: str, prompt: str, cwd: Path,
               add_dirs: list[Path], model: str | None = None, meta: dict[str, Any] | None = None) -> dict[str, Any]:

@@ -356,7 +356,18 @@ def register(ctx):
             raise ctx.ApiError(404, "not_found", "Execucao nao encontrada.")
         return view(ensure_rcs(run))
 
+    def run_active(run: dict[str, Any]) -> dict[str, Any]:
+        meta = run.get("meta") or {}
+        return {
+            "id": run["id"], "key": run["key"], "status": run["status"],
+            "label": run.get("label"), "started": run["started"],
+            "progress": (run.get("progress") or [])[-8:],
+            "repo": meta.get("repo"), "number": meta.get("number"), "url": meta.get("url"),
+        }
+
     def list_runs(req):
+        if req.query.get("status") == "running":
+            return {"runs": [run_active(r) for r in ctx.runs.list_active("pr-review")]}
         latest = ctx.runs.latest_by_key("pr-review")
         for r in latest.values():
             full = ctx.runs.get(r["id"])

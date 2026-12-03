@@ -173,7 +173,9 @@ function openActMenu(cell, headText) {
   const r = trig.getBoundingClientRect();
   const w = menu.offsetWidth;
   const hgt = menu.offsetHeight;
-  let left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8));
+  let left = r.right - w;
+  if (left < 8) left = r.left;
+  left = Math.max(8, Math.min(left, window.innerWidth - w - 8));
   let top = r.bottom + 4;
   if (top + hgt > window.innerHeight - 8) top = Math.max(8, r.top - hgt - 4);
   menu.style.left = `${left}px`;

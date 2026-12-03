@@ -347,6 +347,11 @@ class ServerTests(Base):
         self.assertEqual(get("/api/m/pr-review/queue?days=90&refresh=1")[1]["days"], 90)  # ?days= vence a config
         self.assertEqual(get("/api/m/pr-review/queue?days=abc")[0], 400)
 
+    def test_list_running_review_runs(self):
+        self.assertEqual(self.call("GET", "/api/m/pr-review/runs?status=running")[0], 200)
+        body = json.loads(self.call("GET", "/api/m/pr-review/runs?status=running")[1])
+        self.assertIsInstance(body["runs"], list)
+
     def test_review_queue_author_filter(self):
         self.call("PUT", "/api/modules/pr-review/config", {"author": ""}, self.csrf())
         st, all_q = self.call("GET", "/api/m/pr-review/queue?refresh=1")
