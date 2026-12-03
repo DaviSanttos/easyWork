@@ -85,15 +85,30 @@ html.ew-discord .table .t-title a:hover {
   text-decoration: underline;
 }
 
-/* Labels: fundo neutro/translucido e texto claro. A cor real da label do
-   GitHub nao vem no payload do board, entao nao ha como aplica-la so via CSS. */
+/* Labels: fundo neutro/translucido e texto claro, com enfase reduzida. */
 html.ew-discord .label {
-  background: rgba(255, 255, 255, 0.075);
+  background: rgba(255, 255, 255, 0.05);
   color: #dbdee1;
-  border: 1px solid rgba(255, 255, 255, 0.13);
+  border: 1px solid rgba(255, 255, 255, 0.09);
   border-radius: 999px;
   padding: 0 7px;
   line-height: 1.55;
+}
+
+/* Labels com a cor real do GitHub (label_colors): fundo translucido (tinted
+   glass) em vez de bloco opaco. A cor/hue original continua visivel, mas o
+   fundo escuro do tema atravessa e baixa a enfase. O texto segue com a cor
+   calculada pelo backend (var(--label-fg)) em opacidade cheia, para manter a
+   leitura; so o preenchimento fica mais suave.
+   A especificidade (html.ew-discord + .label.label-color) vence as regras
+   .label.label-color / .table .label.label-color do tema padrao. */
+html.ew-discord .label.label-color,
+html.ew-discord .table .label.label-color,
+html.ew-discord .meta .label.label-color,
+html.ew-discord .board-card-labels .label.label-color {
+  background: color-mix(in srgb, var(--label-bg) 60%, transparent);
+  color: var(--label-fg);
+  border: 1px solid color-mix(in srgb, var(--label-bg) 48%, transparent);
 }
 
 html.ew-discord button.primary {
@@ -222,7 +237,7 @@ html.ew-discord a.board-card-title:hover {
 }
 
 html.ew-discord .board-card-labels .label {
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.05);
   color: #dbdee1;
   border-radius: 999px;
   padding: 1px 7px;
