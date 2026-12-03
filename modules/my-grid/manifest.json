@@ -1,0 +1,24 @@
+{
+  "id": "my-grid",
+  "name": "MyGrid",
+  "version": "0.1.0",
+  "description": "Permite ativar a edicao da navbar esquerda, arrastar os links para reordenar e salvar a ordem.",
+  "permissions": [],
+  "config": [
+    {
+      "key": "order",
+      "label": "MyGrid: ordem dos links da navbar (paths separados por virgula)",
+      "type": "list",
+      "default": ""
+    }
+  ],
+  "global": "ui/global.js",
+  "submodules": [
+    {
+      "id": "nav-order",
+      "name": "Editar ordem da navbar",
+      "defaultOn": false,
+      "permissions": []
+    }
+  ]
+}
