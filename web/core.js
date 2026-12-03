@@ -58,14 +58,35 @@ function sideFoot(ghProblem) {
     h("span", { class: "side-ver" }, `v${view.version}`));
 }
 
+let sideSignature = "";
+
+function updateSideActive() {
+  for (const a of $side.querySelectorAll("a[data-link]")) {
+    const href = (a.getAttribute("href") || "").split("?")[0];
+    a.classList.toggle("on", href === location.pathname);
+  }
+  const setupBtn = $side.querySelector(".side-btn");
+  if (setupBtn) setupBtn.classList.toggle("on", isSetup(location.pathname));
+}
+
 function renderSide() {
+  const ghProblem = !view.github.ok || view.modules.some((m) => m.enabled && m.gh_missing.length);
+  const signature = JSON.stringify({
+    nav: view.nav,
+    ghProblem,
+    version: view.version,
+  });
+  if ($side.firstChild && signature === sideSignature) {
+    updateSideActive();
+    return;
+  }
+  sideSignature = signature;
   const groups = new Map();
   for (const n of view.nav) {
     const g = n.group || "App";
     if (!groups.has(g)) groups.set(g, []);
     groups.get(g).push(n);
   }
-  const ghProblem = !view.github.ok || view.modules.some((m) => m.enabled && m.gh_missing.length);
   fill($side,
     h("div", { class: "brand" }, "Easy", h("span", null, "Work")),
     ...[...groups].flatMap(([g, items]) => [
@@ -73,6 +94,7 @@ function renderSide() {
       ...items.map((n) => link(n.path, n.label)),
     ]),
     sideFoot(ghProblem));
+  updateSideActive();
 }
 
 async function loadView() {
@@ -84,7 +106,6 @@ async function route() {
   await loadGlobals();
   renderSide();
   const path = location.pathname;
-  $main.replaceChildren(h("div", { class: "skeleton" }, "Carregando..."));
   try {
     if (path === "/" ) {
       return navigate(view.nav[0] ? view.nav[0].path : "/modules");
