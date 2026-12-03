@@ -25,6 +25,12 @@
       "label": "4Speed: abrir no Issue Viewer quando estiver ligado",
       "type": "boolean",
       "default": true
+    },
+    {
+      "key": "status_order",
+      "label": "BestOrder: ordem dos status separados por virgula (vazio = ordem do Project)",
+      "type": "list",
+      "default": ""
     }
   ],
   "backend": "backend.py",

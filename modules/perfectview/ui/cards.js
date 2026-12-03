@@ -1,6 +1,8 @@
 // Card View: renderiza a lista vertical de cards do board.
 // Recebe os helpers do board para manter exatamente as colunas/valores da tabela.
 
+import { labelChip } from "/web/ui.js";
+
 const STATUS_COLORS = {
   BLUE: "#4c8dff",
   GREEN: "#23a55a",
@@ -35,7 +37,7 @@ export function renderCards({ h, rows, columns, valueFor }) {
           }, it.title)
         : h("div", { class: "board-card-title" }, it.title),
       it.labels.length ? h("div", { class: "board-card-labels" },
-        ...it.labels.map((l) => h("span", { class: "label" }, l))) : null,
+        ...it.labels.map((l) => labelChip(l, it.label_colors?.[l]))) : null,
       fields.length ? h("div", { class: "board-fields" }, fields.map((c) => h("div", { class: "board-field" },
         h("span", { class: "board-field-label" }, c.name),
         h("div", { class: "board-field-value" }, valueFor(c, it))))) : null);

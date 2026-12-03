@@ -1,0 +1,51 @@
+/* MyGrid: edicao e ordem customizada da navbar esquerda. */
+
+.ew-mygrid-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ew-mygrid-flat > .nav-group {
+  display: none;
+}
+
+.ew-mygrid-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 4px 0;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+}
+
+.ew-mygrid-panel[hidden] {
+  display: none;
+}
+
+.ew-mygrid-panel .row {
+  gap: 6px;
+}
+
+.ew-mygrid-editing .nav-link {
+  cursor: grab;
+  border: 1px dashed var(--line);
+}
+
+.ew-mygrid-editing .nav-link::before {
+  content: "⋮⋮";
+  margin-right: 6px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.ew-mygrid-editing .nav-link.ew-dragging {
+  opacity: 0.45;
+  background: var(--panel-2);
+}
+
+.ew-mygrid-toggle {
+  margin-bottom: 4px;
+}

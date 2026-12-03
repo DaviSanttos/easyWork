@@ -62,10 +62,12 @@ Extensoes de recurso ligadas ao board:
 
 | Extensao | Funcao |
 |---|---|
-| `perfectview` | pacote com Board Cache, E4EbyE, Board Sort, Card View, BestOrder e 4Speed (Ctrl+K) |
+| `perfectview` | pacote com Board Cache, E4EbyE, Board Sort, Card View, BestOrder (ordem configuravel) e 4Speed (Ctrl+K) |
 | `issue-viewer` | painel lateral com detalhe, PRs, branches e historico da issue |
 | `pegasus-cursor` | cursor do site inteiro com cor e Rainbow Mode |
 | `discord-theme` | tema escuro no estilo Discord |
+| `enchance-animations` | movimento sutil em modais, drawer, botoes e entradas ocasionais (respeita reduced motion) |
+| `my-grid` | edicao da ordem da navbar esquerda com arrastar-e-soltar e salvar |
 
 Cada recurso do `perfectview` e um submodulo independente na aba **Extensoes**.
 
@@ -88,6 +90,17 @@ Detalhes e trade-off: [docs/AI-PROVIDERS.md](docs/AI-PROVIDERS.md).
 O agente usa `--permission-mode dontAsk` com allowlist de leitura. No modo externo nao ha
 ferramentas: o prompt leva a skill e o diff. Review publicado/aprovado continua no GitHub
 ("Finish your review").
+
+### `my-prs`
+
+Aba **Meus PRs** (grupo Revisoes): seus pull requests separados em abertos, drafts, mergeados
+e fechados. Backend `GET /prs`, somente leitura.
+
+### `daily`
+
+Aba **Daily** (grupo Dia a dia): escreve a daily em secoes (ontem, hoje, impedimento), adiciona
+linhas e copia tudo; `@` referencia issues (ex.: `@Issue 2039`). Backend `GET /search`, somente
+leitura; org/repo opcionais na config.
 
 ## Estrutura
 

@@ -18,6 +18,7 @@ query($owner: String!, $name: String!, $number: Int!) {
       number title url state stateReason createdAt updatedAt closedAt
       author { login avatarUrl }
       body
+      bodyHTML
       milestone { title }
       labels(first: 100) { nodes { name color } }
       assignees(first: 50) { nodes { login avatarUrl } }
@@ -71,7 +72,7 @@ query($owner: String!, $name: String!, $number: Int!) {
       }
       comments(first: 100) {
         pageInfo { hasNextPage }
-        nodes { id author { login avatarUrl } body createdAt url authorAssociation }
+        nodes { id author { login avatarUrl } body bodyHTML createdAt url authorAssociation }
       }
     }
   }
@@ -212,6 +213,33 @@ def _event(node: dict[str, Any]) -> dict[str, Any] | None:
     return None
 
 
+ASSET_ID_RE = re.compile(r"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})", re.I)
+IMG_SRC_RE = re.compile(r'<img\b[^>]*\bsrc="([^"]+)"', re.I)
+
+
+def _signed_images(*htmls: Any) -> dict[str, str]:
+    """Mapeia o id de user-attachments para a URL assinada presente no bodyHTML."""
+    out: dict[str, str] = {}
+    for html in htmls:
+        for raw in IMG_SRC_RE.findall(str(html or "")):
+            src = raw.replace("&amp;", "&").replace("&#39;", "'")
+            if "githubusercontent" not in src and "user-images" not in src:
+                continue
+            m = ASSET_ID_RE.search(src)
+            if m:
+                out[m.group(1).lower()] = src
+    return out
+
+
+def _rewrite_images(text: Any, mapping: dict[str, str]) -> str:
+    value = "" if text is None else str(text)
+    if not mapping:
+        return value
+    def repl(match: re.Match[str]) -> str:
+        return mapping.get(match.group(1).lower(), match.group(0))
+    return re.sub(r"https://github\.com/user-attachments/assets/([0-9a-f-]{36})", repl, value, flags=re.I)
+
+
 def normalize_issue(issue: dict[str, Any]) -> dict[str, Any]:
     """JSON estavel do painel; so leitura e nunca HTML cru."""
     pull_requests: dict[int, dict[str, Any]] = {}
@@ -247,16 +275,18 @@ def normalize_issue(issue: dict[str, Any]) -> dict[str, Any]:
             branches.add(pr["head_ref"])
     timeline.sort(key=lambda e: e.get("at") or "")
 
+    comment_nodes = _nodes(issue.get("comments"))
+    image_map = _signed_images(issue.get("bodyHTML"), *(c.get("bodyHTML") for c in comment_nodes))
     comments = [
         {
             "id": str(c.get("id") or ""),
             "author": _person(c.get("author")),
-            "body": _clip(c.get("body")),
+            "body": _clip(_rewrite_images(c.get("body"), image_map)),
             "created_at": c.get("createdAt") or "",
             "url": str(c.get("url") or ""),
             "author_association": str(c.get("authorAssociation") or ""),
         }
-        for c in _nodes(issue.get("comments"))
+        for c in comment_nodes
     ]
     comments.sort(key=lambda c: c["created_at"])
 
@@ -280,7 +310,7 @@ def normalize_issue(issue: dict[str, Any]) -> dict[str, Any]:
             "updated_at": issue.get("updatedAt") or "",
             "closed_at": issue.get("closedAt"),
             "author": author,
-            "body": _clip(issue.get("body")),
+            "body": _clip(_rewrite_images(issue.get("body"), image_map)),
             "milestone": milestone.get("title") if isinstance(milestone, dict) else None,
         },
         "labels": labels,

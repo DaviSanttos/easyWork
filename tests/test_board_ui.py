@@ -79,7 +79,7 @@ class ExtensionAssetTests(Base):
 
     def test_each_feature_is_an_extension_card_without_nav(self):
         mods = {m["id"]: m for m in self.view()["modules"]}
-        for mid in ("perfectview", "issue-viewer", "ai-providers", "pegasus-cursor", "discord-theme"):
+        for mid in ("perfectview", "issue-viewer", "ai-providers", "pegasus-cursor", "discord-theme", "enchance-animations", "my-grid"):
             self.assertIn(mid, mods)
             self.assertTrue(all(not sub["nav"] for sub in mods[mid]["submodules"]), mid)
         perfect = mods["perfectview"]
@@ -91,11 +91,19 @@ class ExtensionAssetTests(Base):
         for mid in ("perfectview", "issue-viewer", "ai-providers", "pegasus-cursor"):
             self.assertTrue(mods[mid]["enabled"], mid)
         self.assertFalse(mods["discord-theme"]["enabled"])
+        self.assertFalse(mods["enchance-animations"]["enabled"])
+        self.assertFalse(mods["my-grid"]["enabled"])
+        for mid in ("my-prs", "daily"):
+            self.assertIn(mid, mods)
+            self.assertTrue(mods[mid]["enabled"], mid)
+            self.assertTrue(mods[mid]["submodules"][0]["nav"], mid)
         # Extensoes de recurso nao criam item no menu lateral.
-        self.assertEqual([n["path"] for n in self.view()["nav"]], ["/board", "/reviews"])
+        self.assertEqual({n["path"] for n in self.view()["nav"]}, {"/board", "/reviews", "/my-prs", "/daily"})
 
     def test_feature_assets_are_served_from_their_modules(self):
         self.put("/api/units/discord-theme.theme", {"on": True})
+        self.put("/api/units/enchance-animations.animations", {"on": True})
+        self.put("/api/units/my-grid.nav-order", {"on": True})
         for path, needle in (
             ("/modules/perfectview/ui/cache.css", ".refresh-dot"),
             ("/modules/perfectview/ui/sort.css", ".sort-arrow"),
@@ -103,12 +111,20 @@ class ExtensionAssetTests(Base):
             ("/modules/perfectview/ui/cards.js", "renderCards"),
             ("/modules/perfectview/ui/global.js", "4Speed"),
             ("/modules/perfectview/ui/search.css", ".fs-modal"),
+            ("/modules/my-prs/ui/main.js", "Meus PRs"),
+            ("/modules/my-prs/ui/main.css", ".pr-card"),
+            ("/modules/daily/ui/main.js", "Daily"),
+            ("/modules/daily/ui/main.css", ".daily-suggest"),
             ("/modules/issue-viewer/ui/viewer.js", "installIssueViewer"),
             ("/modules/issue-viewer/ui/viewer.css", ".iv-drawer"),
             ("/modules/pegasus-cursor/ui/global.js", "Pegasus"),
             ("/modules/pegasus-cursor/ui/cursor.css", "--ew-cursor"),
             ("/modules/discord-theme/ui/global.js", "Discord"),
             ("/modules/discord-theme/ui/theme.css", "--accent: #5865f2"),
+            ("/modules/enchance-animations/ui/global.js", "EnchanceAnimations"),
+            ("/modules/enchance-animations/ui/animations.css", "prefers-reduced-motion"),
+            ("/modules/my-grid/ui/global.js", "MyGrid"),
+            ("/modules/my-grid/ui/main.css", "ew-mygrid-nav"),
         ):
             status, ctype, body = self.get(path)
             self.assertEqual(status, 200, path)
@@ -173,11 +189,23 @@ class ExtensionAssetTests(Base):
         self.put("/api/units/discord-theme.theme", {"on": True})
         mods = {m["id"]: m for m in self.view()["modules"]}
         self.assertEqual(mods["discord-theme"]["global"], "/modules/discord-theme/ui/global.js")
+        self.assertIsNone(mods["enchance-animations"]["global"])
+        self.put("/api/units/enchance-animations.animations", {"on": True})
+        mods = {m["id"]: m for m in self.view()["modules"]}
+        self.assertEqual(mods["enchance-animations"]["global"], "/modules/enchance-animations/ui/global.js")
+        self.assertIsNone(mods["my-grid"]["global"])
+        self.put("/api/units/my-grid.nav-order", {"on": True})
+        mods = {m["id"]: m for m in self.view()["modules"]}
+        self.assertEqual(mods["my-grid"]["global"], "/modules/my-grid/ui/global.js")
 
     def test_perfectview_config_defaults(self):
         status, _, raw = self.get("/api/modules/perfectview/config")
         self.assertEqual(status, 200)
-        self.assertEqual(json.loads(raw), {"org": "", "repo": "", "preferViewer": True})
+        self.assertEqual(json.loads(raw), {"org": "", "repo": "", "preferViewer": True, "status_order": ""})
+        status, body = self.put("/api/modules/perfectview/config", {"status_order": "Em Andamento, Revisão de PR"})
+        self.assertEqual(status, 200)
+        self.assertEqual(body["status_order"], "Em Andamento, Revisão de PR")
+        self.assertEqual(self.put("/api/modules/perfectview/config", {"status_order": "x; rm -rf"})[0], 400)
 
     def test_every_extension_asset_parses_as_es_module(self):
         node = shutil.which("node")
@@ -187,9 +215,13 @@ class ExtensionAssetTests(Base):
             BOARD_UI / "main.js",
             ROOT / "modules" / "perfectview" / "ui" / "cards.js",
             ROOT / "modules" / "perfectview" / "ui" / "global.js",
+            ROOT / "modules" / "my-prs" / "ui" / "main.js",
+            ROOT / "modules" / "daily" / "ui" / "main.js",
             ROOT / "modules" / "issue-viewer" / "ui" / "viewer.js",
             ROOT / "modules" / "pegasus-cursor" / "ui" / "global.js",
             ROOT / "modules" / "discord-theme" / "ui" / "global.js",
+            ROOT / "modules" / "enchance-animations" / "ui" / "global.js",
+            ROOT / "modules" / "my-grid" / "ui" / "global.js",
         ):
             with tempfile.NamedTemporaryFile("w", suffix=".mjs", delete=False) as tmp:
                 tmp.write(path.read_text())

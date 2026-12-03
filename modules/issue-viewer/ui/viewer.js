@@ -8,6 +8,15 @@ const CSS_HREF = "/modules/issue-viewer/ui/viewer.css";
 const ISSUE_PATH = /^\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/issues\/(\d+)\/?$/;
 const SVG_NS = "http://www.w3.org/2000/svg";
 
+// Redimensionamento horizontal do drawer (borda esquerda).
+const WIDTH_KEY = "easywork.issueViewer.width";
+const MIN_WIDTH = 360;
+const MAX_WIDTH_VW = 0.85; // nunca maior que a viewport
+const DEFAULT_WIDTH_MAX = 560; // igual ao min(560px, 46vw) do CSS
+const DEFAULT_WIDTH_VW = 0.46;
+const WIDTH_STEP = 24;
+const NARROW_QUERY = "(max-width: 700px)";
+
 const TONES = {
   labeled: "accent",
   unlabeled: "warn",
@@ -36,8 +45,14 @@ const ASSOC = {
 
 let installed = false;
 let active = null;
+let closing = null;
 let serial = 0;
 let moduleEnabled = true;
+
+function motionEnabled() {
+  return document.documentElement.classList.contains("ew-motion")
+    && !(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+}
 
 function ensureCss() {
   if (document.getElementById(CSS_ID)) return;
@@ -46,6 +61,140 @@ function ensureCss() {
   link.rel = "stylesheet";
   link.href = CSS_HREF;
   document.head.append(link);
+}
+
+function viewportWidth() {
+  return window.innerWidth || document.documentElement.clientWidth || 0;
+}
+
+function narrowScreen() {
+  try {
+    if (typeof window.matchMedia === "function") return window.matchMedia(NARROW_QUERY).matches;
+  } catch { /* matchMedia indisponivel */ }
+  return viewportWidth() <= 700;
+}
+
+function widthCeiling() {
+  return Math.max(MIN_WIDTH, Math.floor(viewportWidth() * MAX_WIDTH_VW));
+}
+
+function defaultWidth() {
+  return Math.min(DEFAULT_WIDTH_MAX, Math.round(viewportWidth() * DEFAULT_WIDTH_VW));
+}
+
+function clampWidth(px) {
+  const n = Number(px);
+  const base = Number.isFinite(n) && n > 0 ? n : defaultWidth();
+  return Math.round(Math.min(Math.max(base, MIN_WIDTH), widthCeiling()));
+}
+
+function readWidth() {
+  try {
+    const raw = window.localStorage.getItem(WIDTH_KEY);
+    if (raw == null) return null;
+    const n = Number(raw);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeWidth(px) {
+  try { window.localStorage.setItem(WIDTH_KEY, String(Math.round(px))); } catch { /* sem storage */ }
+}
+
+// Aplica a largura preferida respeitando a viewport; em telas estreitas o CSS
+// volta a mandar (100vw) e o handle fica desabilitado.
+function applyWidth(drawer, state) {
+  if (!drawer || !state) return;
+  const width = clampWidth(state.preferred);
+  state.width = width;
+  if (state.handle) {
+    state.handle.setAttribute("aria-valuenow", String(width));
+    state.handle.setAttribute("aria-valuemax", String(widthCeiling()));
+  }
+  if (narrowScreen()) {
+    drawer.style.removeProperty("width");
+    return;
+  }
+  drawer.style.width = `${width}px`;
+}
+
+function bindResize(drawer, state) {
+  const handle = state.handle;
+  let drag = null;
+
+  const finish = (pointerId) => {
+    if (!drag || (pointerId != null && drag.pointerId !== pointerId)) return;
+    drag = null;
+    document.body.classList.remove("iv-resizing");
+    drawer.classList.remove("iv-resizing");
+    state.preferred = state.width;
+    writeWidth(state.width);
+  };
+
+  const onPointerDown = (event) => {
+    if (drag || narrowScreen()) return;
+    if (event.button != null && event.button !== 0) return;
+    event.preventDefault(); // evita selecao de texto durante o arrasto
+    try { handle.focus(); } catch { /* foco indisponivel */ }
+    drag = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startWidth: drawer.getBoundingClientRect().width,
+    };
+    try { handle.setPointerCapture(event.pointerId); } catch { /* sem captura */ }
+    document.body.classList.add("iv-resizing");
+    drawer.classList.add("iv-resizing");
+  };
+
+  const onPointerMove = (event) => {
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    event.preventDefault();
+    // Arrastar para a esquerda aumenta a largura do drawer.
+    state.preferred = drag.startWidth + (drag.startX - event.clientX);
+    applyWidth(drawer, state);
+  };
+
+  const onPointerUp = (event) => {
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    try { handle.releasePointerCapture(event.pointerId); } catch { /* ja liberado */ }
+    finish(event.pointerId);
+  };
+
+  const onPointerCancel = (event) => finish(event.pointerId);
+
+  const onKeyDown = (event) => {
+    if (narrowScreen()) return;
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    event.stopPropagation();
+    const delta = event.key === "ArrowLeft" ? WIDTH_STEP : -WIDTH_STEP;
+    state.preferred = clampWidth(state.width + delta);
+    applyWidth(drawer, state);
+    writeWidth(state.width);
+  };
+
+  const onWindowResize = () => applyWidth(drawer, state);
+
+  handle.addEventListener("pointerdown", onPointerDown);
+  handle.addEventListener("pointermove", onPointerMove);
+  handle.addEventListener("pointerup", onPointerUp);
+  handle.addEventListener("pointercancel", onPointerCancel);
+  handle.addEventListener("keydown", onKeyDown);
+  window.addEventListener("resize", onWindowResize);
+
+  return () => {
+    finish(null);
+    document.body.classList.remove("iv-resizing");
+    drawer.classList.remove("iv-resizing");
+    handle.removeEventListener("pointerdown", onPointerDown);
+    handle.removeEventListener("pointermove", onPointerMove);
+    handle.removeEventListener("pointerup", onPointerUp);
+    handle.removeEventListener("pointercancel", onPointerCancel);
+    handle.removeEventListener("keydown", onKeyDown);
+    window.removeEventListener("resize", onWindowResize);
+  };
 }
 
 function issueFromLink(href) {
@@ -277,14 +426,41 @@ function close(restoreFocus = true) {
   if (!active) return;
   const old = active;
   active = null;
-  old.back.remove();
-  old.drawer.remove();
+  if (old.cleanup) {
+    try { old.cleanup(); } catch { /* ja removido */ }
+  }
+
+  const finish = () => {
+    old.back.remove();
+    old.drawer.remove();
+    if (closing && closing.drawer === old.drawer) closing = null;
+  };
+
+  if (motionEnabled()) {
+    old.back.classList.add("iv-closing");
+    old.drawer.classList.add("iv-closing");
+    if (closing) {
+      clearTimeout(closing.timer);
+      closing.back.remove();
+      closing.drawer.remove();
+    }
+    closing = { back: old.back, drawer: old.drawer, timer: setTimeout(finish, 230) };
+  } else {
+    finish();
+  }
+
   if (restoreFocus && old.lastFocus && old.lastFocus.isConnected) {
     try { old.lastFocus.focus(); } catch { /* elemento sumiu */ }
   }
 }
 
 function openDrawer(repo, number, link) {
+  if (closing) {
+    clearTimeout(closing.timer);
+    closing.back.remove();
+    closing.drawer.remove();
+    closing = null;
+  }
   if (active) close(false);
   const seq = ++serial;
   const back = h("div", { class: "iv-backdrop", "aria-hidden": "true" });
@@ -296,8 +472,19 @@ function openDrawer(repo, number, link) {
     title: "Fechar (Esc)",
     onclick: () => close(true),
   }, "×");
+  const resizeHandle = h("div", {
+    class: "iv-resize",
+    role: "separator",
+    "aria-orientation": "vertical",
+    "aria-label": "Redimensionar painel da issue (arraste ou use as setas esquerda e direita)",
+    "aria-valuemin": String(MIN_WIDTH),
+    "aria-controls": "iv-drawer",
+    tabindex: "0",
+    title: "Arraste para redimensionar",
+  });
   const drawer = h("aside", {
     class: "iv-drawer",
+    id: "iv-drawer",
     role: "dialog",
     "aria-modal": "true",
     "aria-labelledby": "iv-title",
@@ -307,10 +494,26 @@ function openDrawer(repo, number, link) {
       h("span", { class: "iv-kicker" }, `${repo} · issue #${number}`),
       h("span", { class: "spacer" }),
       closeBtn),
-    body);
+    body,
+    resizeHandle);
 
-  active = { repo, number, drawer, body, back, lastFocus: link || document.activeElement, seq };
+  const saved = readWidth();
+  active = {
+    repo,
+    number,
+    drawer,
+    body,
+    back,
+    handle: resizeHandle,
+    width: 0,
+    preferred: saved == null ? defaultWidth() : saved,
+    cleanup: null,
+    lastFocus: link || document.activeElement,
+    seq,
+  };
   document.body.append(back, drawer);
+  applyWidth(drawer, active);
+  active.cleanup = bindResize(drawer, active);
   try { closeBtn.focus(); } catch { /* foco indisponivel */ }
 
   const load = async () => {

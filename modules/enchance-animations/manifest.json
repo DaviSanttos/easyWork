@@ -1,0 +1,17 @@
+{
+  "id": "enchance-animations",
+  "name": "EnchanceAnimations",
+  "version": "0.1.0",
+  "description": "Movimento sutil para modais, drawer, botoes e entradas ocasionais, sem animar navegacao frequente. Respeita prefers-reduced-motion.",
+  "permissions": [],
+  "config": [],
+  "global": "ui/global.js",
+  "submodules": [
+    {
+      "id": "animations",
+      "name": "Animacoes de interface",
+      "defaultOn": false,
+      "permissions": []
+    }
+  ]
+}
