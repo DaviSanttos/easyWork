@@ -2,7 +2,7 @@
 
 .tl-backdrop {
   position: fixed;
-  inset: 0;
+  inset: 0 0 0 220px; /* sidebar (220px) continua visivel e clicavel */
   z-index: 3000; /* acima do Issue Viewer (61) e do 4Speed (2000) */
   display: flex;
   align-items: center;
@@ -279,7 +279,7 @@
 .tl-spacer { flex: 1; }
 
 @media (max-width: 640px) {
-  .tl-backdrop { padding: 0; }
+  .tl-backdrop { left: 0; padding: 0; }
 
   .tl-modal {
     width: 100%;
