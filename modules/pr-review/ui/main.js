@@ -58,14 +58,27 @@ function authorPicker(ctx, authors, author, reload) {
 }
 
 // ---------------------------------------------------------------- fila
+const TAB_QUEUE = "queue";
+const TAB_ACTIVE = "active";
+
+function queueTab() {
+  return new URLSearchParams(location.search).get("tab") === TAB_ACTIVE ? TAB_ACTIVE : TAB_QUEUE;
+}
+
 async function mountQueue(el, ctx) {
   const { h } = ctx;
   const canDraft = ctx.units.has("pr-review.draft");
-  el.replaceChildren(h("div", { class: "skeleton" }, "Buscando PRs..."));
-  let data, runs = {};
+  const tab = queueTab();
+  el.className = "reviews-page";
+  el.replaceChildren(h("div", { class: "skeleton" }, "Buscando..."));
+  let data, runs = {}, activeRuns = [];
   try {
     data = await ctx.api("/queue");
-    if (canDraft) runs = (await ctx.api("/runs")).runs;
+    if (canDraft) {
+      runs = (await ctx.api("/runs")).runs;
+      const raw = (await ctx.api("/runs?status=running")).runs;
+      activeRuns = Array.isArray(raw) ? raw : [];
+    }
   } catch (err) { el.replaceChildren(ctx.errorView(err)); return; }
 
   const days = data.days;
@@ -74,7 +87,19 @@ async function mountQueue(el, ctx) {
   const requested = (data.requested || []).filter((pr) => withinDays(pr, days));
   const reviewed = data.reviewed || [];
 
-  const open = (id) => { history.pushState({}, "", `/reviews?run=${id}`); mount(el, ctx); };
+  const switchTab = (next) => {
+    const u = new URL(location.href);
+    if (next === TAB_QUEUE) u.searchParams.delete("tab");
+    else u.searchParams.set("tab", TAB_ACTIVE);
+    history.pushState({}, "", `${u.pathname}${u.search}`);
+    mount(el, ctx);
+  };
+
+  const open = (id) => {
+    const u = new URL(location.href);
+    history.pushState({}, "", `/reviews?run=${id}${u.searchParams.get("tab") ? `&tab=${u.searchParams.get("tab")}` : ""}`);
+    mount(el, ctx);
+  };
 
   const confirmReview = (pr) => modal({
     title: `Revisar ${pr.repo}#${pr.number}?`,
@@ -119,49 +144,95 @@ async function mountQueue(el, ctx) {
     return actMenuCell(actions, { head });
   };
 
+  const prRow = (pr) => {
+    const ci = CI[pr.ci] || ["", "sem CI"];
+    const dec = DECISION[pr.decision];
+    return h("tr", null,
+      h("td", { class: "ci-col" }, h("span", { class: `dot ${ci[0]}`, title: ci[1] })),
+      h("td", { class: "pr-col" },
+        h("div", { class: "muted small" }, `${pr.repo}#${pr.number}`),
+        h("a", { class: "pr-title", href: pr.url, target: "_blank", rel: "noopener", title: pr.title }, pr.title)),
+      h("td", { class: "muted" }, `@${pr.author}`),
+      h("td", { class: "merge-col" }, branchLine(pr)),
+      h("td", { class: "mono changes-col" }, h("span", { class: "add" }, `+${pr.additions}`), " ", h("span", { class: "del" }, `-${pr.deletions}`), h("span", { class: "muted" }, ` · ${pr.files} arq.`)),
+      h("td", null, dec ? pill(dec[1], dec[0]) : ""),
+      h("td", { class: "muted when-col" }, `${ago(pr.updated_at)} atras`),
+      canDraft ? actionCell(pr) : null);
+  };
+
   const section = (title, rows, empty) => h("section", { class: "card" },
     h("h2", null, `${title} `, h("span", { class: "muted" }, rows.length)),
-    rows.length ? h("div", { class: "table-scroll" }, h("table", { class: "table" },
+    rows.length ? h("div", { class: "table-scroll" }, h("table", { class: "table table-reviews" },
       h("thead", null, h("tr", null,
         [{ k: "", cls: "ci-col" }, { k: "PR", cls: "pr-col" }, { k: "Autor" }, { k: "Merge", cls: "merge-col" },
           { k: "Mudancas", cls: "changes-col" }, { k: "Estado" }, { k: "Atualizado", cls: "when-col" },
           ...(canDraft ? [{ k: "Acao", cls: "act-col" }] : [])]
           .map(({ k, cls }) => h("th", { class: cls }, k)))),
-      h("tbody", null, rows.map((pr) => {
-        const ci = CI[pr.ci] || ["", "sem CI"];
-        const dec = DECISION[pr.decision];
+      h("tbody", null, rows.map(prRow)))) : h("div", { class: "muted" }, empty));
+
+  const activeSection = () => h("section", { class: "card" },
+    h("h2", null, "Revisando agora ", h("span", { class: "muted" }, activeRuns.length)),
+    activeRuns.length ? h("div", { class: "table-scroll" }, h("table", { class: "table table-reviews" },
+      h("thead", null, h("tr", null,
+        h("th", { class: "pr-col" }, "PR"),
+        h("th", null, "Estado"),
+        h("th", { class: "when-col" }, "Iniciado"),
+        h("th", { class: "changes-col" }, "Ultimo passo"),
+        h("th", { class: "act-col" }, "Acao"))),
+      h("tbody", null, activeRuns.map((run) => {
+        const last = run.progress?.length ? run.progress[run.progress.length - 1] : "iniciando...";
+        const startedIso = new Date((run.started || 0) * 1000).toISOString();
         return h("tr", null,
-          h("td", { class: "ci-col" }, h("span", { class: `dot ${ci[0]}`, title: ci[1] })),
-          h("td", { class: "pr-col" }, h("div", { class: "muted small" }, `${pr.repo}#${pr.number}`),
-            h("a", { href: pr.url, target: "_blank", rel: "noopener" }, pr.title)),
-          h("td", { class: "muted" }, `@${pr.author}`),
-          h("td", { class: "merge-col" }, branchLine(pr)),
-          h("td", { class: "mono changes-col" }, h("span", { class: "add" }, `+${pr.additions}`), " ", h("span", { class: "del" }, `-${pr.deletions}`), h("span", { class: "muted" }, ` · ${pr.files} arq.`)),
-          h("td", null, dec ? pill(dec[1], dec[0]) : ""),
-          h("td", { class: "muted when-col" }, `${ago(pr.updated_at)} atras`),
-          canDraft ? actionCell(pr) : null);
-      })))) : h("div", { class: "muted" }, empty));
+          h("td", { class: "pr-col" },
+            h("div", { class: "muted small" }, run.key || `${run.repo}#${run.number}`),
+            h("span", { class: "pr-title", title: run.label }, run.label || "—"),
+            run.url ? h("a", { class: "small", href: run.url, target: "_blank", rel: "noopener" }, "GitHub") : null),
+          h("td", null, pill("revisando...", "accent")),
+          h("td", { class: "muted when-col" }, `${ago(startedIso)} atras`),
+          h("td", { class: "changes-col" }, h("span", { class: "rv-active-last", title: last }, last)),
+          h("td", { class: "act-col" }, actMenuCell([
+            { label: "Abrir", via: VIA, primary: true, onClick: () => open(run.id) },
+            { label: "Cancelar", via: VIA, onClick: async () => {
+              if (!confirm("Cancelar esta revisao?")) return;
+              try {
+                await ctx.api("/run/cancel", { method: "POST", body: { id: run.id } });
+                mount(el, ctx);
+              } catch (e) { alert(e.message); }
+            } },
+          ], { head: run.key })));
+      })))) : h("div", { class: "muted" }, "Nenhuma revisao rodando. Use Revisar na fila para enfileirar."));
+
+  const tabs = h("div", { class: "tabs" },
+    h("button", { type: "button", class: `tab${tab === TAB_QUEUE ? " on" : ""}`, onclick: () => switchTab(TAB_QUEUE) },
+      "Fila", h("span", { class: "n" }, requested.length + reviewed.length)),
+    canDraft ? h("button", { type: "button", class: `tab${tab === TAB_ACTIVE ? " on" : ""}`, onclick: () => switchTab(TAB_ACTIVE) },
+      "Revisoes em andamento", h("span", { class: "n" }, activeRuns.length)) : null);
 
   el.replaceChildren(
     h("header", { class: "page-head" },
       h("div", { class: "crumb" }, "EasyWork / Revisoes"),
       h("div", { class: "row" }, h("h1", null, "Pedidos de review"), h("span", { class: "spacer" }),
-        windowPicker(ctx, days, () => mount(el, ctx)),
-        authorPicker(ctx, authors, author, () => mount(el, ctx)),
+        tab === TAB_QUEUE ? windowPicker(ctx, days, () => mount(el, ctx)) : null,
+        tab === TAB_QUEUE ? authorPicker(ctx, authors, author, () => mount(el, ctx)) : null,
         h("a", { href: "/modules/pr-review" }, "Configurar"),
         h("button", { onclick: () => mount(el, ctx) }, "Atualizar")),
-      h("div", { class: "muted" }, "Lista PRs abertos em que o GitHub pede a sua review (review-requested). Nao inclui PRs de outras pessoas onde voce nao foi adicionado como revisor."),
+      tab === TAB_QUEUE ? h("div", { class: "muted" }, "Lista PRs abertos em que o GitHub pede a sua review (review-requested). Nao inclui PRs de outras pessoas onde voce nao foi adicionado como revisor.") : null,
       canDraft ? h("div", { class: "muted" }, "Revisar roda a sua skill em modo leitura. Nada vai para o GitHub sem a sua confirmacao.") : null),
-    h("div", { class: "stack" },
-      section("Pedem a sua review", requested, days
-        ? "Nada pedindo review com atualizacao nos ultimos dias (troque a janela ou use 'Sem limite')."
-        : "Nada pedindo review agora."),
-      section("Voce ja revisou e seguem abertos", reviewed, "Nenhum PR aberto que voce tenha revisado.")),
+    tabs,
+    tab === TAB_ACTIVE
+      ? activeSection()
+      : h("div", { class: "stack" },
+          section("Pedem a sua review", requested, days
+            ? "Nada pedindo review com atualizacao nos ultimos dias (troque a janela ou use 'Sem limite')."
+            : "Nada pedindo review agora."),
+          section("Voce ja revisou e seguem abertos", reviewed, "Nenhum PR aberto que voce tenha revisado.")),
   );
 
-  // atualiza os selos enquanto houver revisao rodando
-  if (Object.values(runs).some((r) => r.status === "running")) {
-    setTimeout(() => { if (el.isConnected && !new URLSearchParams(location.search).get("run")) mountQueue(el, ctx); }, 4000);
+  const needsPoll = activeRuns.length || Object.values(runs).some((r) => r.status === "running");
+  if (needsPoll) {
+    setTimeout(() => {
+      if (el.isConnected && !new URLSearchParams(location.search).get("run")) mountQueue(el, ctx);
+    }, 4000);
   }
 }
 
@@ -172,7 +243,11 @@ async function mountRun(el, ctx, runId) {
   try { run = await ctx.api(`/run?id=${encodeURIComponent(runId)}`); }
   catch (err) { el.replaceChildren(ctx.errorView(err)); return; }
 
-  const back = () => { history.pushState({}, "", "/reviews"); mount(el, ctx); };
+  const back = () => {
+    const tab = new URLSearchParams(location.search).get("tab");
+    history.pushState({}, "", tab === TAB_ACTIVE ? "/reviews?tab=active" : "/reviews");
+    mount(el, ctx);
+  };
   const canPending = ctx.units.has("pr-review.pending");
   const st = STATUS[run.status] || ["", run.status];
   const state = { keep: run.rcs.map(() => true), body: run.rcs.map((r) => r.body), editing: new Set(), replace: false };
