@@ -49,7 +49,7 @@ Regras:
 - `nav.path` vira rota SPA; `group` agrupa o menu lateral. Cada submodulo pode ter o proprio
   `nav` (`label`, `path`, `group`), entao um modulo pode adicionar uma ou mais abas ao menu.
 - `global`: script ES module carregado no boot **somente quando o modulo esta ligado** (ex.: cursor do site inteiro). E util para extensoes sem `nav`.
-- `config.type`: `number`, `boolean`, `color` ou texto. `secret: true` (com `type: "password"`) guarda a chave localmente e nunca devolve o valor para a UI.
+- `config.type`: `number`, `boolean`, `color`, `list` (texto separado por virgula) ou texto. `secret: true` (com `type: "password"`) guarda a chave localmente e nunca devolve o valor para a UI.
 - Modulos sem `backend.py` funcionam como extensoes de recurso: o board consulta `ctx.units` e liga o comportamento correspondente.
 
 ## backend.py

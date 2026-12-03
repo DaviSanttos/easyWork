@@ -62,7 +62,7 @@ Extensoes de recurso ligadas ao board:
 
 | Extensao | Funcao |
 |---|---|
-| `perfectview` | pacote com Board Cache, E4EbyE, Board Sort, Card View, BestOrder e 4Speed (Ctrl+K) |
+| `perfectview` | pacote com Board Cache, E4EbyE, Board Sort, Card View, BestOrder (ordem configuravel) e 4Speed (Ctrl+K) |
 | `issue-viewer` | painel lateral com detalhe, PRs, branches e historico da issue |
 | `pegasus-cursor` | cursor do site inteiro com cor e Rainbow Mode |
 | `discord-theme` | tema escuro no estilo Discord |
