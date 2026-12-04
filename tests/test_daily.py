@@ -1,15 +1,19 @@
 """Testes do modulo daily: autocomplete de issues via GraphQL e REST.
 
 Sem rede e sem `gh` real: o servidor roda com um FakeGh local.
+Inclui tambem os testes da persistencia da daily por dia no servidor.
 """
 
 import json
+import os
+import stat
 import sys
 import threading
 import unittest
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -191,6 +195,204 @@ class DailyTests(Base):
         self.assertEqual(json.loads(body)["error"]["code"], "disabled")
         self.assertEqual(self.fake.calls, [])
         self.assertEqual(self.fake.writes, [])
+
+
+class DailyPersistenceTests(Base):
+    """Persistencia em ~/.easywork/daily/<date>.json e historico de dias."""
+
+    def setUp(self):
+        super().setUp()
+        self.servers = []
+        self.core, self.srv, self.port = self.new_server()
+
+    def tearDown(self):
+        for srv in self.servers:
+            try:
+                srv.shutdown()
+                srv.server_close()
+            except Exception:
+                pass
+        super().tearDown()
+
+    def new_server(self):
+        core = Core(github=GitHub(runner=FakeGh()))
+        srv = create_server(core, 0)
+        port = srv.server_address[1]
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.servers.append(srv)
+        return core, srv, port
+
+    def call(self, method, path, body=None, headers=None, port=None):
+        port = port or self.port
+        hdrs = {"Host": f"127.0.0.1:{port}", **(headers or {})}
+        data = None
+        if body is not None:
+            data = json.dumps(body).encode()
+            hdrs["Content-Type"] = "application/json"
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{port}{path}",
+            data=data,
+            method=method,
+            headers=hdrs,
+        )
+        try:
+            with urllib.request.urlopen(req) as res:
+                return res.status, res.read().decode()
+        except urllib.error.HTTPError as err:
+            with err:
+                return err.code, err.read().decode()
+
+    @staticmethod
+    def csrf():
+        return {"X-EasyWork": "1"}
+
+    def put_day(self, day, sections, headers=None):
+        return self.call(
+            "PUT",
+            "/api/m/daily/day",
+            {"date": day, "sections": sections},
+            headers if headers is not None else self.csrf(),
+        )
+
+    def get_day(self, day, port=None):
+        return self.call(
+            "GET",
+            f"/api/m/daily/day?date={urllib.parse.quote(day)}",
+            port=port,
+        )
+
+    def get_days(self, port=None):
+        return self.call("GET", "/api/m/daily/days", port=port)
+
+    @staticmethod
+    def sections(yesterday=None, today=None, blockers=None):
+        return {
+            "yesterday": yesterday if yesterday is not None else [],
+            "today": today if today is not None else [],
+            "blockers": blockers if blockers is not None else [],
+        }
+
+    def test_put_and_get_day_with_updated_at(self):
+        st, body = self.get_day("2026-12-04")
+        self.assertEqual(st, 200, body)
+        missing = json.loads(body)
+        self.assertEqual(missing["date"], "2026-12-04")
+        self.assertFalse(missing["exists"])
+        self.assertIsNone(missing["updated_at"])
+        self.assertEqual(
+            missing["sections"],
+            {"yesterday": [], "today": [], "blockers": []},
+        )
+
+        sections = self.sections(
+            yesterday=["Revisar PR"],
+            today=["Corrigir bug", ""],
+            blockers=["Aguardando deploy"],
+        )
+        st, body = self.put_day("2026-12-04", sections)
+        self.assertEqual(st, 200, body)
+        saved = json.loads(body)
+        self.assertTrue(saved["exists"])
+        self.assertEqual(saved["date"], "2026-12-04")
+        self.assertEqual(saved["sections"], sections)
+        self.assertTrue(saved["updated_at"])
+        datetime.fromisoformat(saved["updated_at"])
+
+        st, body = self.get_day("2026-12-04")
+        self.assertEqual(st, 200, body)
+        fetched = json.loads(body)
+        self.assertEqual(fetched, saved)
+
+    def test_day_survives_new_core_and_server(self):
+        sections = self.sections(today=["Fica no disco"], blockers=[])
+        self.assertEqual(self.put_day("2026-12-03", sections)[0], 200)
+
+        _core, _srv, port = self.new_server()
+        st, body = self.get_day("2026-12-03", port=port)
+        self.assertEqual(st, 200, body)
+        data = json.loads(body)
+        self.assertTrue(data["exists"])
+        self.assertEqual(data["sections"]["today"], ["Fica no disco"])
+
+    def test_date_and_section_validation(self):
+        bad_dates = ["2026-13-01", "2026-02-30", "04/12/2026", "2026-1-1", "", 20261204]
+        for day in bad_dates:
+            with self.subTest(date=day):
+                st, body = self.put_day(day, self.sections())
+                self.assertEqual(st, 400, body)
+                self.assertEqual(json.loads(body)["error"]["code"], "invalid")
+                st, body = self.call(
+                    "GET",
+                    f"/api/m/daily/day?date={urllib.parse.quote(str(day))}",
+                )
+                self.assertEqual(st, 400, body)
+                self.assertEqual(json.loads(body)["error"]["code"], "invalid")
+
+        bad_sections = [
+            None,
+            [],
+            {"today": "nao e lista"},
+            {"today": [1, 2]},
+            {"today": ["x" * 2001]},
+            {"today": ["ok"] * 101},
+            {"desconhecida": []},
+        ]
+        for sections in bad_sections:
+            with self.subTest(sections=sections):
+                st, body = self.put_day("2026-12-05", sections)
+                self.assertEqual(st, 400, body)
+                self.assertEqual(json.loads(body)["error"]["code"], "invalid")
+
+        # Limites exatos continuam validos (o corpo HTTP tem limite proprio de 64 KB).
+        st, body = self.put_day("2026-12-05", self.sections(today=["ok"] * 100))
+        self.assertEqual(st, 200, body)
+        self.assertEqual(len(json.loads(body)["sections"]["today"]), 100)
+
+        st, body = self.put_day("2026-12-05", self.sections(today=["x" * 2000]))
+        self.assertEqual(st, 200, body)
+        self.assertEqual(json.loads(body)["sections"]["today"], ["x" * 2000])
+
+    def test_days_history_is_sorted_and_has_preview(self):
+        self.assertEqual(self.put_day("2026-01-01", self.sections(
+            today=["", "   ", "Primeiro item"], blockers=["nada"]))[0], 200)
+        self.assertEqual(self.put_day("2026-01-03", self.sections(
+            today=["x" * 200]))[0], 200)
+        self.assertEqual(self.put_day("2026-01-02", self.sections(today=[]))[0], 200)
+
+        st, body = self.get_days()
+        self.assertEqual(st, 200, body)
+        days = json.loads(body)["days"]
+        self.assertEqual([d["date"] for d in days], ["2026-01-03", "2026-01-02", "2026-01-01"])
+        self.assertEqual(days[0]["preview"], "x" * 120)
+        self.assertEqual(days[1]["preview"], "")
+        self.assertEqual(days[2]["preview"], "Primeiro item")
+        for item in days:
+            self.assertTrue(item["updated_at"])
+            datetime.fromisoformat(item["updated_at"])
+
+    def test_put_requires_csrf_header(self):
+        st, body = self.put_day(
+            "2026-12-04",
+            self.sections(today=["sem csrf"]),
+            headers={},
+        )
+        self.assertEqual(st, 403, body)
+        self.assertEqual(json.loads(body)["error"]["code"], "csrf")
+
+    def test_files_are_private_and_written_atomically(self):
+        self.assertEqual(self.put_day("2026-12-06", self.sections(today=["segredo"]))[0], 200)
+
+        home = Path(os.environ["EASYWORK_HOME"])
+        directory = home / "daily"
+        path = directory / "2026-12-06.json"
+        self.assertTrue(path.is_file())
+        self.assertEqual(stat.S_IMODE(directory.stat().st_mode), 0o700)
+        self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+        self.assertEqual(list(directory.glob(".*.tmp")), [])
+
+        stored = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(stored["date"], "2026-12-06")
+        self.assertEqual(stored["sections"]["today"], ["segredo"])
 
 
 if __name__ == "__main__":
