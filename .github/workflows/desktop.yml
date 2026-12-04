@@ -1,0 +1,112 @@
+name: desktop
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - "desktop.py"
+      - "easywork.spec"
+      - "requirements-desktop.txt"
+      - "server/**"
+      - "web/**"
+      - "modules/**"
+      - ".github/workflows/desktop.yml"
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.label }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            label: linux-x64
+            archive: EasyWork-linux-x64.zip
+          - os: windows-latest
+            label: windows-x64
+            archive: EasyWork-windows-x64.zip
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-desktop.txt
+
+      - name: Instalar dependencias
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-desktop.txt
+
+      - name: Bibliotecas do Qt (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libnss3
+
+      - name: Build
+        run: python -m PyInstaller easywork.spec --noconfirm --clean --log-level WARN
+
+      - name: Selftest (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          ./dist/EasyWork/EasyWork --selftest | tee selftest.txt
+          grep -q "webview: qt" selftest.txt
+
+      - name: Enxugar Qt (Linux)
+        if: runner.os == 'Linux'
+        run: rm -rf dist/EasyWork/_internal/PySide6/Qt/translations
+
+      - name: Selftest (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "dist\EasyWork\EasyWork.exe" -ArgumentList "--selftest" -Wait -PassThru
+          if ($p.ExitCode -ne 0) {
+            $log = Join-Path $env:USERPROFILE ".easywork\desktop.log"
+            if (Test-Path $log) { Get-Content $log }
+            throw "selftest falhou (exit $($p.ExitCode))"
+          }
+
+      - name: Empacotar (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          cd dist
+          zip -qr "${{ matrix.archive }}" EasyWork
+          mv "${{ matrix.archive }}" "$GITHUB_WORKSPACE/"
+
+      - name: Empacotar (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Compress-Archive -Path "dist\EasyWork" -DestinationPath "${{ matrix.archive }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EasyWork-${{ matrix.label }}
+          path: ${{ matrix.archive }}
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*.zip
+          generate_release_notes: true

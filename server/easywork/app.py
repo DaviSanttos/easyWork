@@ -157,6 +157,9 @@ def make_handler(core: Core, port_getter: Callable[[], int]):
         server_version = "EasyWork/" + __version__
 
         def log_message(self, fmt: str, *args: Any) -> None:  # nunca loga query/corpo
+            # Em app windowed (PyInstaller console=False) sys.stderr pode ser None.
+            if sys.stderr is None:
+                return
             sys.stderr.write("%s %s\n" % (self.command, self.path.split("?")[0]))
 
         # -- util --------------------------------------------------------

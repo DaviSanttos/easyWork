@@ -39,6 +39,18 @@ A tela **Conexoes** mostra escopos faltando e o comando para corrigir.
 
 Estado local (org, project, modulos ligados): `~/.easywork/state.json` — **nao versionar**.
 
+## Aplicativo desktop
+
+Da para usar sem navegador e sem Python instalado, com um executavel portatil
+que sobe o mesmo servidor local e abre a mesma interface numa janela nativa.
+
+- Baixe `EasyWork-windows-x64.zip` ou `EasyWork-linux-x64.zip` em **Actions >
+  desktop** (ou no Release de uma tag `v*`), descompacte e execute `EasyWork`.
+- Para gerar localmente: `pip install -r requirements-desktop.txt` e
+  `python -m PyInstaller easywork.spec --noconfirm`.
+- Detalhes, fallback para navegador e troubleshooting:
+  [docs/DESKTOP.md](docs/DESKTOP.md).
+
 ## Onde fica o que
 
 | O que | Onde |
