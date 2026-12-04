@@ -16,6 +16,7 @@ Uso:
 from __future__ import annotations
 
 import argparse
+import http.client
 import logging
 import multiprocessing
 import os
@@ -26,7 +27,7 @@ import sys
 import tempfile
 import threading
 import time
-import urllib.request
+from urllib.parse import urlsplit
 import webbrowser
 from pathlib import Path
 
@@ -74,22 +75,37 @@ def setup_logging(verbose: bool = False) -> None:
     )
 
 
-def _wait_ready(url: str, timeout: float = 15.0) -> None:
+def _http_get(url: str, path: str, timeout: float = 2.0) -> tuple[int, bytes]:
+    """GET direto em 127.0.0.1 (sem passar por proxy do ambiente)."""
+    parts = urlsplit(url)
+    conn = http.client.HTTPConnection(parts.hostname or "127.0.0.1", parts.port, timeout=timeout)
+    try:
+        conn.request("GET", path)
+        res = conn.getresponse()
+        return res.status, res.read()
+    finally:
+        conn.close()
+
+
+def _wait_ready(url: str, timeout: float = 60.0) -> None:
     deadline = time.monotonic() + timeout
+    last: Exception | None = None
     while time.monotonic() < deadline:
         try:
-            with urllib.request.urlopen(f"{url}/api/modules", timeout=1.0) as res:
-                if res.status == 200:
-                    return
-        except OSError:
-            pass
-        time.sleep(0.1)
-    raise RuntimeError(f"o servidor local nao respondeu em {url}")
+            status, _ = _http_get(url, "/api/modules")
+            if status == 200:
+                return
+        except Exception as exc:  # conexao recusada, timeout, etc.
+            last = exc
+        time.sleep(0.2)
+    raise RuntimeError(f"o servidor local nao respondeu em {url}: {last!r}")
 
 
 def start_server(port: int) -> tuple[object, str]:
     """Sobe o servidor em 127.0.0.1 e devolve (servidor, url)."""
+    log.info("carregando o nucleo...")
     core = Core()
+    log.info("nucleo carregado")
     try:
         srv = create_server(core, port)
     except OSError as exc:
@@ -100,6 +116,7 @@ def start_server(port: int) -> tuple[object, str]:
     thread = threading.Thread(target=srv.serve_forever, name="easywork-http", daemon=True)
     thread.start()
     url = f"http://127.0.0.1:{srv.server_address[1]}"
+    log.info("aguardando o servidor em %s", url)
     _wait_ready(url)
     log.info("servidor local em %s", url)
     return srv, url
@@ -135,11 +152,10 @@ def selftest(url: str) -> int:
     """Valida as rotas principais sem abrir janela (usado no CI)."""
     checks = ("/", "/api/modules", "/web/core.js")
     for path in checks:
-        with urllib.request.urlopen(f"{url}{path}", timeout=5.0) as res:
-            body = res.read()
-            if res.status != 200 or not body:
-                print(f"selftest: {path} falhou ({res.status})", flush=True)
-                return 1
+        status, body = _http_get(url, path, timeout=5.0)
+        if status != 200 or not body:
+            print(f"selftest: {path} falhou ({status})", flush=True)
+            return 1
     print(f"webview: {webview_backend()}", flush=True)
     print(f"selftest ok: {url}", flush=True)
     return 0
