@@ -24,4 +24,4 @@ Abra um issue privado ou envie um e-mail ao mantenedor do fork. Descreva passos 
 
 ## Terminais (`terminals`)
 
-A extensao **Terminais** executa comandos locais arbitrarios (`sh -lc`) com os privilegios do seu usuario. Ela e desligada por padrao e so deve ser ativada com scripts que voce mesmo escreveu ou revisou. O app continua em `127.0.0.1`, com CSRF nas acoes de escrita, mas nao sandboxa os processos.
+A extensao **Terminais** executa fluxos de comandos locais arbitrarios (`bash -lc`) com os privilegios do seu usuario. Cada fluxo e uma sequencia de passos; varios fluxos podem rodar ao mesmo tempo e os logs ficam em `~/.easywork/terminals/flows/`. Ela e desligada por padrao e so deve ser ativada com fluxos que voce mesmo escreveu ou revisou. O app continua em `127.0.0.1`, com CSRF nas acoes de escrita, mas nao sandboxa os processos.

@@ -1,7 +1,23 @@
-import { copyText, fill, h } from "/web/ui.js";
+import { api, copyText, fill, h, modal } from "/web/ui.js";
 
 const CSS_HREF = "/modules/daily/ui/main.css";
 const STORAGE_PREFIX = "easywork.daily.";
+const AUTOSAVE_MS = 600;
+const WEEKDAYS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+const MONTHS = [
+  "janeiro", "fevereiro", "março", "abril", "maio", "junho",
+  "julho", "agosto", "setembro", "outubro", "novembro", "dezembro",
+];
+
+const SECTION_META = [
+  {
+    id: "yesterday",
+    title: (monday) => (monday ? "O que eu fiz na sexta?" : "O que eu fiz ontem?"),
+    placeholder: "O que eu fiz...",
+  },
+  { id: "today", title: () => "O que vou fazer hoje?", placeholder: "O que vou fazer..." },
+  { id: "blockers", title: () => "Algum impedimento?", placeholder: "Não" },
+];
 
 function ensureCss() {
   if (document.querySelector('link[data-ew-css="daily"]')) return;
@@ -18,6 +34,22 @@ function pad(n) {
 
 function dayKey(date = new Date()) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function parseDayKey(key) {
+  const [year, month, day] = String(key).split("-").map(Number);
+  return new Date(year, month - 1, day);
+}
+
+function shiftDayKey(key, delta) {
+  const date = parseDayKey(key);
+  date.setDate(date.getDate() + delta);
+  return dayKey(date);
+}
+
+function shortDay(key) {
+  const date = parseDayKey(key);
+  return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()}`;
 }
 
 function cleanQuery(raw) {
@@ -40,30 +72,106 @@ function escapeLinkText(text) {
 
 export async function mount(el, ctx) {
   ensureCss();
-  const today = new Date();
-  const monday = today.getDay() === 1;
-  const storageKey = `${STORAGE_PREFIX}${dayKey(today)}`;
-
-  const sections = [
-    { id: "yesterday", title: monday ? "O que eu fiz na sexta?" : "O que eu fiz ontem?", placeholder: "O que eu fiz..." },
-    { id: "today", title: "O que vou fazer hoje?", placeholder: "O que vou fazer..." },
-    { id: "blockers", title: "Algum impedimento?", placeholder: "Não" },
-  ];
-
-  let saved = {};
-  try { saved = JSON.parse(localStorage.getItem(storageKey) || "{}") || {}; } catch { saved = {}; }
+  const todayKey = dayKey(new Date());
+  let currentDate = todayKey;
+  let days = [];
+  let saveTimer = 0;
+  let dirty = null;
+  let saveChain = Promise.resolve();
+  let switching = false;
 
   const rowsBySection = new Map();
-  const save = () => {
-    const data = {};
-    for (const section of sections) {
-      data[section.id] = (rowsBySection.get(section.id) || []).map((row) => row.input.value);
-    }
-    try { localStorage.setItem(storageKey, JSON.stringify(data)); } catch { /* quota/private */ }
-  };
-
   const wrap = h("div", { class: "stack" });
-  const status = h("span", { class: "muted small" });
+  const status = h("span", { class: "muted small", role: "status" });
+  const mondayNotice = h("div", { class: "notice" },
+    "Segunda-feira: a secao de ontem vira “O que eu fiz na sexta?”.");
+  const prevNotice = h("div", { class: "notice daily-copy-prev", hidden: true });
+  const dateLabel = h("span", { class: "daily-date-label" });
+  const prevBtn = h("button", {
+    type: "button",
+    class: "daily-nav-btn",
+    title: "Dia anterior",
+    "aria-label": "Dia anterior",
+    onclick: () => shiftDate(-1),
+  }, "‹");
+  const nextBtn = h("button", {
+    type: "button",
+    class: "daily-nav-btn",
+    title: "Próximo dia",
+    "aria-label": "Próximo dia",
+    onclick: () => shiftDate(1),
+  }, "›");
+  const todayBtn = h("button", {
+    type: "button",
+    class: "linkbtn daily-today-btn",
+    onclick: () => goToDate(todayKey),
+  }, "Hoje");
+  const history = h("select", {
+    class: "daily-history",
+    "aria-label": "Histórico de dailies",
+    onchange: async (e) => {
+      const value = e.target.value;
+      if (!value) return;
+      await goToDate(value);
+      e.target.value = "";
+    },
+  });
+
+  function sectionDefs() {
+    const monday = parseDayKey(currentDate).getDay() === 1;
+    return SECTION_META.map((meta) => ({
+      id: meta.id,
+      title: meta.title(monday),
+      placeholder: meta.placeholder,
+    }));
+  }
+
+  function defaultSections() {
+    return { yesterday: [""], today: [""], blockers: ["Não"] };
+  }
+
+  function normalizeSections(raw) {
+    const out = {};
+    for (const meta of SECTION_META) {
+      const items = raw && Array.isArray(raw[meta.id]) ? raw[meta.id] : [];
+      out[meta.id] = items.map((value) => (typeof value === "string" ? value : ""));
+    }
+    return out;
+  }
+
+  function hasContent(data) {
+    for (const meta of SECTION_META) {
+      const items = Array.isArray(data && data[meta.id]) ? data[meta.id] : [];
+      for (const value of items) {
+        const text = String(value || "").trim();
+        if (!text) continue;
+        if (meta.id === "blockers" && text.toLowerCase() === "não") continue;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function readLocal(day) {
+    try {
+      const raw = JSON.parse(localStorage.getItem(`${STORAGE_PREFIX}${day}`) || "null");
+      return raw && typeof raw === "object" ? raw : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function writeLocal(day, data) {
+    try { localStorage.setItem(`${STORAGE_PREFIX}${day}`, JSON.stringify(data)); } catch { /* quota/private */ }
+  }
+
+  function currentData() {
+    const data = {};
+    for (const meta of SECTION_META) {
+      data[meta.id] = (rowsBySection.get(meta.id) || []).map((row) => row.input.value);
+    }
+    return data;
+  }
 
   function hideSuggest(row) {
     row.suggest.hidden = true;
@@ -120,7 +228,7 @@ export async function mount(el, ctx) {
     try { input.setSelectionRange(caret, caret); } catch { /* ignore */ }
     input.focus();
     hideSuggest(row);
-    save();
+    scheduleSave();
   }
 
   function scrollActive(row) {
@@ -185,7 +293,7 @@ export async function mount(el, ctx) {
   }
 
   function onInput(row) {
-    save();
+    scheduleSave();
     const input = row.input;
     const mention = mentionBeforeCaret(input);
     if (!mention) { hideSuggest(row); return; }
@@ -227,7 +335,7 @@ export async function mount(el, ctx) {
         const i = rows.indexOf(row);
         if (i >= 0) rows.splice(i, 1);
         row.el.remove();
-        save();
+        scheduleSave();
       },
     }, "remover");
 
@@ -258,30 +366,217 @@ export async function mount(el, ctx) {
     return row;
   }
 
-  for (const section of sections) {
-    const initial = Array.isArray(saved[section.id])
-      ? saved[section.id]
-      : (section.id === "blockers" ? ["Não"] : [""]);
-    const rows = [];
-    rowsBySection.set(section.id, rows);
-    const rowsBox = h("div", { class: "daily-rows" });
-    const addRow = (value = "") => {
-      const row = makeRow(section, value);
-      rows.push(row);
-      rowsBox.append(row.el);
-      return row;
-    };
-    initial.forEach((value) => addRow(typeof value === "string" ? value : ""));
+  function renderDay(raw) {
+    const data = normalizeSections(raw);
+    rowsBySection.clear();
+    fill(wrap);
+    for (const section of sectionDefs()) {
+      const values = data[section.id].length ? data[section.id] : [""];
+      const rows = [];
+      rowsBySection.set(section.id, rows);
+      const rowsBox = h("div", { class: "daily-rows" });
+      const addRow = (value = "") => {
+        const row = makeRow(section, value);
+        rows.push(row);
+        rowsBox.append(row.el);
+        return row;
+      };
+      values.forEach((value) => addRow(value));
 
-    wrap.append(h("section", { class: "card stack daily-section" },
-      h("div", { class: "row" }, h("h2", null, section.title), h("span", { class: "spacer" }),
-        h("button", { type: "button", class: "linkbtn", onclick: () => { const row = addRow(""); row.input.focus(); save(); } }, "+ Adicionar linha")),
-      rowsBox));
+      wrap.append(h("section", { class: "card stack daily-section" },
+        h("div", { class: "row" }, h("h2", null, section.title), h("span", { class: "spacer" }),
+          h("button", {
+            type: "button",
+            class: "linkbtn",
+            onclick: () => { const row = addRow(""); row.input.focus(); scheduleSave(); },
+          }, "+ Adicionar linha")),
+        rowsBox));
+    }
+    updateMondayNotice();
+    updatePrevNotice();
+  }
+
+  function updateMondayNotice() {
+    mondayNotice.hidden = parseDayKey(currentDate).getDay() !== 1;
+  }
+
+  function updateHeader() {
+    const date = parseDayKey(currentDate);
+    const isToday = currentDate === todayKey;
+    let label = `${WEEKDAYS[date.getDay()]}, ${pad(date.getDate())} de ${MONTHS[date.getMonth()]}`;
+    if (date.getFullYear() !== new Date().getFullYear()) label += ` de ${date.getFullYear()}`;
+    dateLabel.textContent = isToday ? `Hoje · ${label}` : label;
+    todayBtn.hidden = isToday;
+    nextBtn.disabled = currentDate >= todayKey;
+  }
+
+  function previousSavedDay() {
+    return days
+      .filter((item) => item && item.date < currentDate)
+      .sort((a, b) => String(b.date).localeCompare(String(a.date)))[0] || null;
+  }
+
+  function updatePrevNotice() {
+    const prev = previousSavedDay();
+    if (!prev || hasContent(currentData())) {
+      prevNotice.hidden = true;
+      fill(prevNotice);
+      return;
+    }
+    prevNotice.hidden = false;
+    fill(prevNotice,
+      h("div", { class: "row daily-copy-prev-row" },
+        h("span", null,
+          `Dia vazio. ${shortDay(prev.date)}${prev.preview ? ` · ${prev.preview}` : ""}`),
+        h("span", { class: "spacer" }),
+        h("button", {
+          type: "button",
+          onclick: () => copyPrevious(prev.date),
+        }, "Copiar do dia anterior")));
+  }
+
+  async function refreshDays() {
+    try {
+      const data = await api("/api/m/daily/days");
+      days = Array.isArray(data.days) ? data.days : [];
+    } catch {
+      return;
+    }
+    fill(history,
+      h("option", { value: "" }, "Histórico"),
+      ...days.map((item) => h("option", { value: item.date },
+        `${shortDay(item.date)}${item.preview ? ` · ${item.preview}` : ""}`)));
+    history.value = "";
+    updatePrevNotice();
+  }
+
+  function scheduleSave() {
+    const data = currentData();
+    dirty = { day: currentDate, data };
+    writeLocal(currentDate, data);
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => { saveTimer = 0; flushSave(); }, AUTOSAVE_MS);
+    updatePrevNotice();
+  }
+
+  function flushSave() {
+    if (saveTimer) { clearTimeout(saveTimer); saveTimer = 0; }
+    if (!dirty) return saveChain;
+    const job = dirty;
+    dirty = null;
+    saveChain = saveChain.then(async () => {
+      try {
+        await api("/api/m/daily/day", {
+          method: "PUT",
+          body: { date: job.day, sections: job.data },
+        });
+        if (job.day === currentDate && status.textContent.startsWith("Sem conexao")) {
+          status.textContent = "";
+        }
+        refreshDays();
+      } catch {
+        if (job.day === currentDate) status.textContent = "Sem conexao: salvo localmente";
+      }
+    });
+    return saveChain;
+  }
+
+  async function loadDay(day) {
+    let data = null;
+    let offline = false;
+    try {
+      const res = await api(`/api/m/daily/day?date=${encodeURIComponent(day)}`);
+      if (res && res.exists) {
+        data = normalizeSections(res.sections);
+      } else {
+        const local = readLocal(day);
+        if (local && hasContent(normalizeSections(local))) {
+          try {
+            const saved = await api("/api/m/daily/day", {
+              method: "PUT",
+              body: { date: day, sections: normalizeSections(local) },
+            });
+            data = normalizeSections(saved.sections);
+            status.textContent = day === todayKey
+              ? "Daily de hoje restaurada do navegador."
+              : `Daily de ${shortDay(day)} restaurada do navegador.`;
+          } catch {
+            data = normalizeSections(local);
+            offline = true;
+          }
+        } else {
+          data = defaultSections();
+        }
+      }
+    } catch {
+      const local = readLocal(day);
+      data = local ? normalizeSections(local) : defaultSections();
+      offline = true;
+    }
+    renderDay(data);
+    writeLocal(day, currentData());
+    updateHeader();
+    if (offline) status.textContent = "Sem conexao: salvo localmente";
+  }
+
+  async function goToDate(day) {
+    if (!day || day === currentDate || switching) return;
+    switching = true;
+    try {
+      status.textContent = "";
+      if (saveTimer) { clearTimeout(saveTimer); saveTimer = 0; }
+      await flushSave();
+      currentDate = day;
+      await loadDay(day);
+      history.value = "";
+    } finally {
+      switching = false;
+    }
+  }
+
+  function shiftDate(delta) {
+    const next = shiftDayKey(currentDate, delta);
+    if (next > todayKey) return;
+    goToDate(next);
+  }
+
+  async function copyPrevious(prevDate) {
+    const apply = async () => {
+      status.textContent = "";
+      try {
+        const res = await api(`/api/m/daily/day?date=${encodeURIComponent(prevDate)}`);
+        const items = res && res.exists && Array.isArray(res.sections && res.sections.today)
+          ? res.sections.today.map((value) => String(value || "").trim()).filter(Boolean)
+          : [];
+        const data = currentData();
+        data.yesterday = items.length ? items : [""];
+        data.today = [""];
+        renderDay(normalizeSections(data));
+        scheduleSave();
+        status.textContent = `Copiado de ${shortDay(prevDate)}.`;
+      } catch {
+        status.textContent = "Sem conexao: nao consegui copiar agora.";
+      }
+    };
+
+    if (hasContent(currentData())) {
+      modal({
+        title: "Copiar do dia anterior?",
+        content: h("p", { class: "muted" },
+          `A daily selecionada ja tem texto. Copiar de ${shortDay(prevDate)} vai substituir os itens de ontem e de hoje.`),
+        actions: [
+          { label: "Cancelar" },
+          { label: "Copiar", primary: true, onClick: apply },
+        ],
+      });
+    } else {
+      await apply();
+    }
   }
 
   async function copyDaily() {
     const lines = [];
-    for (const section of sections) {
+    for (const section of sectionDefs()) {
       const rows = (rowsBySection.get(section.id) || [])
         .map((row) => row.input.value.trim())
         .filter(Boolean);
@@ -295,25 +590,47 @@ export async function mount(el, ctx) {
     status.textContent = ok ? "Daily copiada!" : "Nao consegui copiar. Selecione e copie manualmente.";
   }
 
-  const dateLabel = today.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long" });
+  async function clearDay() {
+    const apply = async () => {
+      renderDay(defaultSections());
+      scheduleSave();
+      status.textContent = "Daily limpa.";
+    };
+    if (hasContent(currentData())) {
+      modal({
+        title: "Limpar daily?",
+        content: h("p", { class: "muted" }, `Isso apaga o conteudo de ${shortDay(currentDate)}.`),
+        actions: [
+          { label: "Cancelar" },
+          { label: "Limpar", danger: true, onClick: apply },
+        ],
+      });
+    } else {
+      await apply();
+    }
+  }
+
   fill(el,
     h("header", { class: "page-head" },
       h("div", { class: "crumb" }, "EasyWork / Dia a dia"),
       h("div", { class: "row" },
         h("h1", null, "Daily"),
-        h("span", { class: "muted small" }, dateLabel),
         h("span", { class: "spacer" }),
-        h("button", { class: "primary", onclick: copyDaily }, "Copiar daily"))),
-    monday ? h("div", { class: "notice" }, "Segunda-feira: a secao de ontem vira “O que eu fiz na sexta?”.") : null,
+        h("button", { class: "primary", onclick: copyDaily }, "Copiar daily")),
+      h("div", { class: "row daily-datebar" },
+        prevBtn,
+        dateLabel,
+        nextBtn,
+        h("span", { class: "spacer" }),
+        todayBtn,
+        history)),
+    mondayNotice,
+    prevNotice,
     wrap,
     h("div", { class: "row daily-foot" }, status, h("span", { class: "spacer" }),
-      h("button", {
-        class: "danger",
-        onclick: () => {
-          localStorage.removeItem(storageKey);
-          status.textContent = "";
-          mount(el, ctx);
-        },
-      }, "Limpar daily")),
+      h("button", { class: "danger", onclick: clearDay }, "Limpar daily")),
   );
+
+  await loadDay(currentDate);
+  await refreshDays();
 }

@@ -1,9 +1,12 @@
-/* Terminais: timeline de "node cards" + modais da pagina.
-   z-index 120+ fica acima do Issue Viewer (60/61); o modal global de logs tem z-index proprio. */
+/* Terminais: fluxos em trilha (estilo n8n), editor da pagina e dock de logs
+   simultaneos. Modais da pagina usam z-index 120+ (abaixo de modais globais). */
 
-.ewt-panel {
-  padding: 0;
-  overflow: hidden;
+/* --- pagina / toolbar ----------------------------------------------------- */
+
+.ewt-page {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
 }
 
 .ewt-toolbar {
@@ -11,8 +14,10 @@
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
-  padding: 13px 16px;
-  border-bottom: 1px solid var(--line);
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-bottom: none;
+  border-radius: 12px 12px 0 0;
   background: var(--panel);
 }
 
@@ -66,8 +71,9 @@
 }
 
 .ewt-conn {
-  margin: 12px 16px 0;
+  margin-top: 10px;
   padding: 8px 11px;
+  border: 1px solid transparent;
   border-radius: 8px;
   background: var(--warn-soft);
   color: var(--warn);
@@ -78,192 +84,89 @@
   display: none;
 }
 
-/* --- timeline ------------------------------------------------------------ */
+/* --- lista de fluxos ------------------------------------------------------ */
 
-.ewt-timeline {
+.ewt-flows {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 18px;
-  background-image: radial-gradient(var(--line) 1px, transparent 1px);
-  background-size: 18px 18px;
-  background-position: 2px 2px;
-}
-
-.ewt-node {
-  position: relative;
-  display: grid;
-  grid-template-columns: 38px minmax(0, 1fr);
-  gap: 12px;
-  align-items: flex-start;
-  min-width: 0;
-}
-
-/* trilho vertical entre os nodes */
-.ewt-node:not(:last-child)::after {
-  content: "";
-  position: absolute;
-  left: 18px;
-  top: 40px;
-  bottom: -16px;
-  width: 2px;
-  background: var(--line);
-}
-
-.ewt-node[role="button"] {
-  cursor: pointer;
-}
-
-.ewt-node-rail {
-  display: flex;
-  justify-content: center;
-  padding-top: 2px;
-}
-
-.ewt-node-icon {
-  position: relative;
-  z-index: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
+  gap: 14px;
+  padding: 16px;
   border: 1px solid var(--line);
+  border-radius: 0 0 12px 12px;
   background: var(--panel);
-  box-shadow: var(--shadow);
-  color: var(--accent);
-  font-family: ui-monospace, "SF Mono", Menlo, monospace;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: -0.5px;
 }
 
-.ewt-node.running .ewt-node-icon {
-  color: var(--ok);
-  border-color: var(--ok);
-  background: var(--ok-soft);
-}
-
-.ewt-node.exited .ewt-node-icon {
-  color: var(--warn);
-  border-color: var(--warn);
-  background: var(--warn-soft);
-}
-
-.ewt-node.failed .ewt-node-icon {
-  color: var(--bad);
-  border-color: var(--bad);
-  background: var(--bad-soft);
-}
-
-.ewt-node.stopped .ewt-node-icon {
-  color: var(--muted);
-}
-
-.ewt-node-card {
+.ewt-flow {
   position: relative;
-  min-width: 0;
-  padding: 11px 14px 10px;
   border: 1px solid var(--line);
   border-left-width: 3px;
-  border-radius: 10px;
-  background: var(--panel);
+  border-radius: 12px;
+  background: var(--panel-2);
   box-shadow: var(--shadow);
-  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+  transition: border-color 0.15s, box-shadow 0.15s;
 }
 
-/* conexao curta entre o trilho e o card */
-.ewt-node-card::before,
-.ewt-add-card::before {
-  content: "";
-  position: absolute;
-  left: -14px;
-  top: 19px;
-  width: 13px;
-  height: 2px;
-  background: var(--line);
+.ewt-flow:hover {
+  border-color: var(--muted);
 }
 
-.ewt-node.running .ewt-node-card {
+.ewt-flow.is-running {
   border-left-color: var(--ok);
 }
 
-.ewt-node.exited .ewt-node-card {
-  border-left-color: var(--warn);
-}
-
-.ewt-node.failed .ewt-node-card {
+.ewt-flow[data-status="failed"] {
   border-left-color: var(--bad);
 }
 
-.ewt-node.stopped .ewt-node-card {
+.ewt-flow[data-status="success"] {
+  border-left-color: var(--ok);
+}
+
+.ewt-flow[data-status="stopped"] {
   border-left-color: var(--line);
 }
 
-.ewt-node[role="button"]:hover .ewt-node-card {
-  border-color: var(--accent);
-  background: var(--panel-2);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
-}
-
-.ewt-node.running[role="button"]:hover .ewt-node-card {
-  border-left-color: var(--ok);
-}
-
-.ewt-node.exited[role="button"]:hover .ewt-node-card {
-  border-left-color: var(--warn);
-}
-
-.ewt-node.failed[role="button"]:hover .ewt-node-card {
-  border-left-color: var(--bad);
-}
-
-.ewt-node:focus-visible {
-  outline: none;
-}
-
-.ewt-node:focus-visible .ewt-node-card,
-.ewt-node:focus-visible .ewt-add-card {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.ewt-node-head {
+.ewt-flow-head {
   display: flex;
   align-items: flex-start;
-  justify-content: space-between;
   gap: 10px;
-  flex-wrap: wrap;
+  padding: 12px 14px 6px;
 }
 
-.ewt-node-title {
+.ewt-flow-title {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 3px;
   min-width: 0;
 }
 
-.ewt-node-kind {
-  color: var(--muted);
-  font-size: 10px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+.ewt-flow-name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
 }
 
-.ewt-node-name {
+.ewt-flow-name {
+  min-width: 0;
   max-width: 100%;
   overflow: hidden;
   color: var(--text);
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 650;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.ewt-node-meta {
-  color: var(--muted);
-  font-size: 11px;
+.ewt-flow-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ewt-flow-head-spacer {
+  flex: 1;
 }
 
 /* badge de status */
@@ -275,10 +178,11 @@
   padding: 2px 9px;
   border: 1px solid var(--line);
   border-radius: 999px;
-  background: var(--panel-2);
+  background: var(--panel);
   color: var(--muted);
   font-size: 11px;
   font-weight: 600;
+  line-height: 1.5;
   white-space: nowrap;
 }
 
@@ -318,193 +222,219 @@
   100% { box-shadow: 0 0 0 0 transparent; }
 }
 
-.ewt-node-body {
+/* trilha vertical de passos */
+.ewt-flow-track {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  min-width: 0;
-  margin-top: 8px;
+  gap: 8px;
+  padding: 4px 14px 10px;
 }
 
-.ewt-line {
+.ewt-step {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  gap: 10px;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.ewt-step-rail {
+  position: relative;
   display: flex;
-  align-items: baseline;
-  gap: 6px;
-  min-width: 0;
-  font-size: 12px;
+  justify-content: center;
+  align-self: stretch;
+  min-height: 26px;
 }
 
-.ewt-cmd {
-  padding: 4px 8px;
+.ewt-step:not(:last-child) .ewt-step-rail::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 28px;
+  bottom: -9px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--line);
+}
+
+.ewt-step-dot {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
   border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--bg);
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--muted);
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 11px;
+  font-weight: 700;
 }
 
-.ewt-line-text {
+.ewt-step-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
   min-width: 0;
+  padding: 2px 0 3px;
+}
+
+.ewt-step-name {
   overflow: hidden;
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.ewt-cmd .ewt-line-text {
-  color: var(--text);
-  font-family: ui-monospace, "SF Mono", Menlo, monospace;
-  font-size: 12px;
-}
-
-.ewt-prompt {
-  flex: none;
-  color: var(--ok);
-  font-family: ui-monospace, "SF Mono", Menlo, monospace;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.ewt-cwd {
+.ewt-step-detail {
+  overflow: hidden;
   color: var(--muted);
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
   font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.ewt-cwd .ewt-line-text {
-  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+.ewt-step.is-current .ewt-step-dot {
+  border-color: var(--ok);
+  background: var(--ok-soft);
+  color: var(--ok);
+  box-shadow: 0 0 0 3px var(--ok-soft);
 }
 
-.ewt-folder {
-  flex: none;
-  color: var(--muted);
+.ewt-step.is-current .ewt-step-name {
+  color: var(--ok);
 }
 
-.ewt-node-foot {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-top: 10px;
-  padding-top: 9px;
-  border-top: 1px dashed var(--line);
+.ewt-step.is-current .ewt-step-detail {
+  color: var(--text);
 }
 
-.ewt-node-hint {
-  flex: 1;
-  min-width: 90px;
-  opacity: 0.85;
-}
-
-.ewt-actions {
+/* acoes do fluxo */
+.ewt-flow-actions {
   display: flex;
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
-  justify-content: flex-end;
+  padding: 9px 14px 11px;
+  border-top: 1px dashed var(--line);
 }
 
-.ewt-actions button {
-  padding: 4px 9px;
+.ewt-flow-actions button {
+  padding: 4px 10px;
   font-size: 12px;
 }
 
-/* --- node tracejado de adicionar ---------------------------------------- */
+.ewt-logs-btn.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
 
-.ewt-add-node {
+/* card tracejado de adicionar */
+.ewt-add-flow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   width: 100%;
-  padding: 0;
-  border: none;
-  background: none;
+  padding: 14px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  background: transparent;
   color: var(--text);
   font: inherit;
   text-align: left;
   cursor: pointer;
-}
-
-.ewt-add-node:hover {
-  border: none;
-}
-
-.ewt-add-icon {
-  color: var(--accent);
-  border-style: dashed;
-  background: var(--panel);
-  font-size: 18px;
-  font-weight: 400;
-  letter-spacing: 0;
-}
-
-.ewt-add-node:hover .ewt-add-icon {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-
-.ewt-add-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 2px;
-  min-height: 62px;
-  padding: 10px 14px;
-  border: 1px dashed var(--line);
-  border-radius: 10px;
-  background: transparent;
   transition: border-color 0.15s, background 0.15s;
 }
 
-.ewt-add-node:hover .ewt-add-card {
+.ewt-add-flow:hover {
   border-color: var(--accent);
   background: var(--accent-soft);
 }
 
-.ewt-add-title {
+.ewt-add-plus {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: 1px dashed var(--accent);
+  border-radius: 9px;
+  color: var(--accent);
+  font-size: 20px;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.ewt-add-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.ewt-add-text strong {
   color: var(--accent);
   font-size: 13px;
   font-weight: 600;
 }
 
-.ewt-add-sub {
-  font-size: 11px;
-}
+/* --- estados vazio / carregando / erro ----------------------------------- */
 
-/* --- estado vazio ------------------------------------------------------- */
-
-.ewt-empty-node .ewt-node-icon {
-  color: var(--muted);
+.ewt-empty {
+  padding: 4px 0;
 }
 
 .ewt-empty-card {
-  padding: 16px;
+  padding: 22px 20px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  background: var(--panel-2);
+  text-align: center;
 }
 
 .ewt-empty-card h2 {
-  margin: 0 0 4px;
-  font-size: 15px;
+  margin: 0 0 6px;
+  font-size: 16px;
 }
 
 .ewt-empty-card p {
-  margin: 0;
-  max-width: 52ch;
+  margin: 0 auto;
+  max-width: 56ch;
 }
-
-/* --- loading / erro ----------------------------------------------------- */
 
 .ewt-skel {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 
 .ewt-skel-node {
   display: grid;
-  grid-template-columns: 38px minmax(0, 1fr);
-  gap: 12px;
+  grid-template-columns: 26px minmax(0, 1fr);
+  gap: 10px;
   align-items: flex-start;
 }
 
-.ewt-skel-icon {
-  width: 38px;
-  height: 38px;
+.ewt-skel-rail {
+  display: flex;
+  justify-content: center;
+  padding-top: 4px;
+}
+
+.ewt-skel-dot {
+  width: 26px;
+  height: 26px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 50%;
   background: var(--panel-2);
 }
 
@@ -514,14 +444,14 @@
   gap: 8px;
   padding: 14px;
   border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--panel);
+  border-radius: 12px;
+  background: var(--panel-2);
 }
 
 .ewt-skel-line {
   height: 10px;
   border-radius: 5px;
-  background: linear-gradient(90deg, var(--panel-2), var(--line), var(--panel-2));
+  background: linear-gradient(90deg, var(--panel), var(--line), var(--panel));
   background-size: 200% 100%;
   animation: ewt-shimmer 1.4s ease-in-out infinite;
 }
@@ -554,7 +484,327 @@
   flex-wrap: wrap;
 }
 
-/* --- modal da pagina ---------------------------------------------------- */
+/* --- dock de execucoes ao vivo ------------------------------------------- */
+
+.ewt-dock {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin-top: 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+
+/* Com paineis abertos vira um dock preso ao rodape da janela. */
+.ewt-dock:not(.is-empty) {
+  position: sticky;
+  bottom: 0;
+  z-index: 30;
+  max-height: min(52vh, 620px);
+  box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.22);
+}
+
+.ewt-dock.is-empty {
+  background: transparent;
+  box-shadow: none;
+  border-style: dashed;
+}
+
+.ewt-dock-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.ewt-dock.is-empty .ewt-dock-head {
+  border-bottom: none;
+}
+
+.ewt-dock-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ewt-dock-title h2 {
+  margin: 0;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.ewt-dock-count {
+  padding: 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ewt-dock-hint {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ewt-pane-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  gap: 10px;
+  padding: 10px 14px 14px;
+  overflow: auto;
+  min-height: 0;
+}
+
+.ewt-dock.is-empty .ewt-pane-grid {
+  display: none;
+}
+
+/* --- painel de log -------------------------------------------------------- */
+
+.ewt-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--panel-2);
+}
+
+.ewt-pane.is-running {
+  border-color: var(--ok);
+}
+
+.ewt-pane.is-failed {
+  border-color: var(--bad);
+}
+
+.ewt-pane-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 11px 8px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.ewt-pane-title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.ewt-pane-name-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.ewt-pane-name {
+  margin: 0;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ewt-pane-step {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ewt-pane-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  flex: none;
+}
+
+.ewt-pane-btn {
+  padding: 3px 8px;
+  font-size: 11.5px;
+}
+
+.ewt-pane-btn.ghost {
+  border-style: dashed;
+  background: transparent;
+  color: var(--muted);
+}
+
+.ewt-pane-btn.ghost:hover:not(:disabled) {
+  border-style: solid;
+  color: var(--text);
+}
+
+.ewt-pane-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 19px;
+  line-height: 1;
+}
+
+.ewt-pane-close:hover {
+  border-color: var(--line);
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+.ewt-pane-warn,
+.ewt-pane-notice {
+  margin: 8px 11px 0;
+  padding: 5px 8px;
+  border-radius: 7px;
+  font-size: 11.5px;
+}
+
+.ewt-pane-warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.ewt-pane-notice {
+  background: var(--bad-soft);
+  color: var(--bad);
+}
+
+.ewt-pane-warn[hidden],
+.ewt-pane-notice[hidden] {
+  display: none;
+}
+
+.ewt-pane-logs-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.ewt-pane-logs {
+  height: clamp(150px, 24vh, 250px);
+  margin: 0;
+  padding: 9px 10px 11px;
+  overflow: auto;
+  tab-size: 4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  background: var(--bg);
+  color: var(--text);
+  font-family: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  line-height: 1.5;
+  outline: none;
+}
+
+.ewt-pane-logs:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.ewt-log-line {
+  display: block;
+  min-height: 1.5em;
+  padding: 0 4px;
+  border-left: 2px solid transparent;
+  border-radius: 3px;
+}
+
+.ewt-log-line + .ewt-log-line {
+  margin-top: 1px;
+}
+
+.ewt-log-line.err {
+  border-left-color: var(--bad);
+  background: var(--bad-soft);
+  color: var(--bad);
+}
+
+.ewt-log-line.mark {
+  border-left-color: var(--warn);
+  background: var(--warn-soft);
+}
+
+.ewt-log-time {
+  margin-right: 9px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ewt-log-text {
+  white-space: pre-wrap;
+}
+
+.ewt-pane-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  color: var(--muted);
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 11.5px;
+  pointer-events: none;
+}
+
+.ewt-pane-empty[hidden] {
+  display: none;
+}
+
+.ewt-pane-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 11px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.ewt-pane-hint {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ewt-pane-spacer {
+  flex: 1;
+}
+
+.ewt-pane-count {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- modal da pagina ------------------------------------------------------ */
 
 .ewt-back {
   position: fixed;
@@ -571,7 +821,7 @@
 .ewt-modal {
   display: flex;
   flex-direction: column;
-  width: min(640px, 100%);
+  width: min(680px, 100%);
   max-height: min(90vh, 920px);
   overflow: hidden;
   border: 1px solid var(--line);
@@ -582,7 +832,7 @@
 }
 
 .ewt-modal.ewt-wide {
-  width: min(780px, 100%);
+  width: min(820px, 100%);
 }
 
 .ewt-modal-head {
@@ -655,7 +905,7 @@
   to { opacity: 1; transform: none; }
 }
 
-/* --- formulario --------------------------------------------------------- */
+/* --- formulario de fluxo -------------------------------------------------- */
 
 .ewt-form {
   display: flex;
@@ -735,8 +985,8 @@
 textarea.ewt-code {
   width: 100%;
   min-width: 0;
-  min-height: 170px;
-  padding: 10px 12px;
+  min-height: 86px;
+  padding: 9px 11px;
   resize: vertical;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -766,7 +1016,92 @@ textarea.ewt-code:focus {
   display: none;
 }
 
-/* --- seletor de arquivos/pastas ---------------------------------------- */
+.ewt-steps-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.ewt-steps-head h3 {
+  margin: 0;
+  font-size: 13px;
+}
+
+.ewt-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ewt-step-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-2);
+}
+
+.ewt-step-edit-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.ewt-step-edit-title {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.ewt-step-arrow {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.ewt-step-remove {
+  padding: 3px 8px;
+  font-size: 11.5px;
+}
+
+.ewt-check {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ewt-check input {
+  width: auto;
+  min-width: 0;
+}
+
+.ewt-add-step {
+  align-self: flex-start;
+  padding: 6px 12px;
+  border: 1px dashed var(--accent);
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ewt-add-step:hover {
+  border-style: solid;
+}
+
+/* --- seletor de arquivos/pastas ------------------------------------------ */
 
 .ewt-browse {
   display: flex;
@@ -866,56 +1201,59 @@ textarea.ewt-code:focus {
   padding: 12px 6px;
 }
 
-/* --- responsivo --------------------------------------------------------- */
+/* --- responsivo ----------------------------------------------------------- */
 
 @media (max-width: 720px) {
-  .ewt-timeline {
-    gap: 14px;
-    padding: 14px 12px;
+  .ewt-flows {
+    padding: 12px;
+    gap: 12px;
   }
 
-  .ewt-node,
-  .ewt-skel-node {
-    grid-template-columns: 32px minmax(0, 1fr);
-    gap: 10px;
+  .ewt-flow-head {
+    padding: 11px 12px 5px;
   }
 
-  .ewt-node:not(:last-child)::after {
-    left: 15px;
-    top: 34px;
-    bottom: -14px;
+  .ewt-flow-track {
+    padding: 4px 12px 9px;
   }
 
-  .ewt-node-icon,
-  .ewt-skel-icon {
-    width: 32px;
-    height: 32px;
-    border-radius: 9px;
-    font-size: 11px;
+  .ewt-flow-actions {
+    padding: 9px 12px 10px;
   }
 
-  .ewt-node-card {
-    padding: 10px 12px;
+  .ewt-flow-actions button {
+    flex: 1 1 auto;
   }
 
-  .ewt-node-card::before,
-  .ewt-add-card::before {
-    left: -12px;
-    top: 17px;
-    width: 11px;
+  .ewt-pane-grid {
+    grid-template-columns: 1fr;
+    padding: 9px 10px 11px;
   }
 
-  .ewt-node-hint {
-    min-width: 100%;
+  .ewt-dock:not(.is-empty) {
+    max-height: min(62vh, 680px);
   }
 
-  .ewt-actions {
+  .ewt-dock-head {
+    padding: 9px 11px;
+  }
+
+  .ewt-dock-hint {
+    width: 100%;
+    white-space: normal;
+  }
+
+  .ewt-pane-head {
+    flex-wrap: wrap;
+  }
+
+  .ewt-pane-actions {
     width: 100%;
     justify-content: flex-start;
   }
 
-  .ewt-add-card {
-    min-height: 58px;
+  .ewt-pane-logs {
+    height: clamp(140px, 26vh, 230px);
   }
 }
 
@@ -928,8 +1266,8 @@ textarea.ewt-code:focus {
     width: 100%;
   }
 
-  .ewt-actions button {
-    flex: 1 1 auto;
+  .ewt-flow-name-row {
+    align-items: flex-start;
   }
 
   .ewt-row {
@@ -951,6 +1289,10 @@ textarea.ewt-code:focus {
 
   .ewt-modal {
     max-height: 94vh;
+  }
+
+  .ewt-step-edit {
+    padding: 10px;
   }
 }
 

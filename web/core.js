@@ -188,31 +188,83 @@ function aiStatePill(m) {
   return pill(ready ? "configurado" : "falta chave", ready ? "ok" : "warn");
 }
 
+function moduleCard(m) {
+  return h("section", { class: "card mod-card" },
+    h("div", { class: "mod-head" },
+      h("div", null,
+        h("h2", null, m.name, " ", h("span", { class: "muted small" }, `v${m.version}`)),
+        h("div", { class: "muted" }, m.description)),
+      h("span", { class: "spacer" }),
+      toggle(m.enabled, (on) => setPower(m.id, on))),
+    h("div", { class: "chips" },
+      !view.github.ok ? pill("gh: nao conectado", "bad") : pill("gh: conectado", "ok"),
+      ...m.gh_missing.map((s) => pill(`falta ${s}`, "warn")),
+      ...m.cli.map((c) => pill(`${c}: ${m.cli_missing.includes(c) ? "nao instalado" : "ok"}`, m.cli_missing.includes(c) ? "bad" : "ok")),
+      ...m.permissions.map((p) => pill(p)),
+      m.id === "ai-providers" ? aiStatePill(m) : null,
+      m.gh_missing.length ? h("code", { class: "fix" }, m.gh_fix) : null,
+      h("a", { href: `/modules/${m.id}`, "data-link": "", class: "small" }, "Configurar")),
+    h("div", { class: "sub-list" }, m.submodules.map((s) => h("div", { class: "sub-row card sub" },
+      toggle(s.enabled, (on) => setUnit(s.unit, on)),
+      h("div", null, h("div", null, s.name),
+        s.blocked_by.length ? h("div", { class: "muted small" }, `Liga junto: ${s.blocked_by.join(", ")}`) : null),
+      h("span", { class: "spacer" }),
+      ...s.sensitive.map((p) => pill(p, "bad"))))),
+  );
+}
+
+// Modulos com "package" viram um unico cartao, na posicao do modulo raiz (o de
+// mesmo id do pacote). Pacote sem modulo raiz na view nao agrupa nada.
+function moduleGroups(mods) {
+  const ids = new Set(mods.map((m) => m.id));
+  const roots = new Set(mods.filter((m) => m.package && ids.has(m.package)).map((m) => m.package));
+  const members = new Map([...roots].map((id) => [id, []]));
+  for (const m of mods) {
+    const owner = roots.has(m.id) ? m.id : (m.package && roots.has(m.package) ? m.package : null);
+    if (!owner) continue;
+    const list = members.get(owner);
+    if (roots.has(m.id)) list.unshift(m); else list.push(m);
+  }
+  const groups = [];
+  for (const m of mods) {
+    if (roots.has(m.id)) { groups.push({ root: m, members: members.get(m.id) }); continue; }
+    if (m.package && roots.has(m.package)) continue;
+    groups.push({ module: m });
+  }
+  return groups;
+}
+
+function packageCard(root, members) {
+  const units = members.flatMap((m) => m.submodules.map((s) => s.unit));
+  const onCount = members.reduce((n, m) => n + m.submodules.filter((s) => s.enabled).length, 0);
+  const master = h("button", { class: "primary" }, onCount ? "Desligar pacote" : "Ligar pacote");
+  master.addEventListener("click", async () => {
+    master.disabled = true;
+    try {
+      const on = onCount === 0;
+      for (const unit of units) view = await api(`/api/units/${unit}`, { method: "PUT", body: { on } });
+    } finally {
+      await route();
+    }
+  });
+  return h("section", { class: "card pkg-card" },
+    h("div", { class: "pkg-head" },
+      h("div", { class: "pkg-title" },
+        h("h2", null, root.name, " ", h("span", { class: "muted small" }, `v${root.version}`)),
+        h("div", { class: "muted" }, root.description)),
+      h("span", { class: "spacer" }),
+      h("div", { class: "pkg-actions" },
+        pill(`${members.length} extensoes`, "accent"),
+        master)),
+    h("div", { class: "pkg-members" }, members.map((m) => moduleCard(m))),
+  );
+}
+
 function pageModules() {
+  const groups = moduleGroups(view.modules);
   $main.replaceChildren(
     head("EasyWork / Integracoes", "Extensoes", "Ligue so o que voce usa. Cada parte so liga se o que ela requer estiver ligado."),
-    h("div", { class: "mod-grid" }, view.modules.map((m) => h("section", { class: "card" },
-      h("div", { class: "mod-head" },
-        h("div", null,
-          h("h2", null, m.name, " ", h("span", { class: "muted small" }, `v${m.version}`)),
-          h("div", { class: "muted" }, m.description)),
-        h("span", { class: "spacer" }),
-        toggle(m.enabled, (on) => setPower(m.id, on))),
-      h("div", { class: "chips" },
-        !view.github.ok ? pill("gh: nao conectado", "bad") : pill("gh: conectado", "ok"),
-        ...m.gh_missing.map((s) => pill(`falta ${s}`, "warn")),
-        ...m.cli.map((c) => pill(`${c}: ${m.cli_missing.includes(c) ? "nao instalado" : "ok"}`, m.cli_missing.includes(c) ? "bad" : "ok")),
-        ...m.permissions.map((p) => pill(p)),
-        m.id === "ai-providers" ? aiStatePill(m) : null,
-        m.gh_missing.length ? h("code", { class: "fix" }, m.gh_fix) : null,
-        h("a", { href: `/modules/${m.id}`, "data-link": "", class: "small" }, "Configurar")),
-      h("div", { class: "sub-list" }, m.submodules.map((s) => h("div", { class: "sub-row card sub" },
-        toggle(s.enabled, (on) => setUnit(s.unit, on)),
-        h("div", null, h("div", null, s.name),
-          s.blocked_by.length ? h("div", { class: "muted small" }, `Liga junto: ${s.blocked_by.join(", ")}`) : null),
-        h("span", { class: "spacer" }),
-        ...s.sensitive.map((p) => pill(p, "bad"))))),
-    ))),
+    h("div", { class: "mod-grid" }, groups.map((g) => g.root ? packageCard(g.root, g.members) : moduleCard(g.module))),
   );
 }
 

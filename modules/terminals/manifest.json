@@ -1,13 +1,12 @@
 {
   "id": "terminals",
   "name": "Terminais",
-  "version": "0.1.0",
-  "description": "Roda scripts de terminal por projeto, acompanha a saida ao vivo e para os processos quando precisar.",
+  "version": "0.3.0",
+  "description": "Monte fluxos de comandos em sequencia, rode varios ao mesmo tempo e acompanhe os logs de todos.",
   "permissions": [
     "terminal:run"
   ],
   "backend": "backend.py",
-  "global": "ui/global.js",
   "submodules": [
     {
       "id": "terminals",

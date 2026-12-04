@@ -168,8 +168,90 @@
   margin-top: 8px;
 }
 
+/* Barra de data/historico: navegacao entre dailies salvas. */
+.daily-datebar {
+  margin-top: 12px;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.daily-date-label {
+  font-weight: 600;
+  color: var(--text);
+  min-width: 0;
+}
+
+.daily-nav-btn {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  font-size: 20px;
+  line-height: 1;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.daily-nav-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.daily-nav-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.daily-today-btn {
+  flex: none;
+}
+
+.daily-history {
+  flex: none;
+  max-width: min(320px, 100%);
+  height: 32px;
+  padding: 0 8px;
+  font: inherit;
+  font-size: 13px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.daily-history:focus,
+.daily-nav-btn:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.daily-copy-prev-row {
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
 @media (max-width: 640px) {
   .daily-remove {
     opacity: 1;
+  }
+
+  .daily-datebar {
+    gap: 6px;
+  }
+
+  .daily-date-label {
+    order: -1;
+    width: 100%;
+  }
+
+  .daily-history {
+    flex: 1;
+    max-width: none;
   }
 }
