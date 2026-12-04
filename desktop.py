@@ -62,10 +62,18 @@ def setup_logging(verbose: bool = False) -> None:
     handlers: list[logging.Handler] = []
     if sys.stdout and sys.stdout.isatty():
         handlers.append(logging.StreamHandler(sys.stdout))
+    log_path = _home() / "desktop.log"
     try:
-        log_path = _home() / "desktop.log"
         log_path.parent.mkdir(parents=True, exist_ok=True)
         handlers.append(logging.FileHandler(log_path, encoding="utf-8"))
+        # App windowed (console=False) chega sem stdout/stderr; sem isso, o
+        # http.server quebra ao logar e fecha a conexao sem resposta.
+        if sys.stdout is None or sys.stderr is None:
+            stream = open(log_path, "a", encoding="utf-8", buffering=1)
+            if sys.stdout is None:
+                sys.stdout = stream
+            if sys.stderr is None:
+                sys.stderr = stream
     except OSError:
         pass
     logging.basicConfig(
