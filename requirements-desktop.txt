@@ -1,0 +1,10 @@
+# Dependencias para gerar o aplicativo desktop (nao sao necessarias para
+# rodar via `./easywork` no navegador).
+pywebview>=5.3
+
+# No Linux o pywebview usa QtWebEngine (QtPy + PySide6); no Windows/macOS usa
+# o webview do proprio sistema (WebView2 / WKWebView).
+pywebview[pyside6]>=5.3; sys_platform == "linux"
+
+# Empacotador.
+pyinstaller>=6.10
