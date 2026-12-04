@@ -44,8 +44,9 @@ Estado local (org, project, modulos ligados): `~/.easywork/state.json` — **nao
 Da para usar sem navegador e sem Python instalado, com um executavel portatil
 que sobe o mesmo servidor local e abre a mesma interface numa janela nativa.
 
-- Baixe `EasyWork-windows-x64.zip` ou `EasyWork-linux-x64.zip` em **Actions >
-  desktop** (ou no Release de uma tag `v*`), descompacte e execute `EasyWork`.
+- Baixe `EasyWork-windows-x64.zip` ou `EasyWork-linux-x64.zip` no **Release**
+  mais recente (criado automaticamente a cada push na `main` como `v0.1.x`),
+  descompacte e execute `EasyWork`.
 - Para gerar localmente: `pip install -r requirements-desktop.txt` e
   `python -m PyInstaller easywork.spec --noconfirm`.
 - Detalhes, fallback para navegador e troubleshooting:
