@@ -15,6 +15,7 @@
   --bad-soft: rgba(240, 106, 106, 0.14);
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
   --radius: 12px;
+  --side-w: 220px;
   color-scheme: dark;
 }
 [data-theme="light"] {
@@ -47,7 +48,7 @@ h2 { font-size: 15px; margin: 0 0 10px; }
 .muted { color: var(--muted); }
 .small { font-size: 12px; }
 
-.shell { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: 100vh; }
+.shell { display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr); min-height: 100vh; }
 .side {
   background: var(--panel);
   border-right: 1px solid var(--line);
@@ -58,6 +59,28 @@ h2 { font-size: 15px; margin: 0 0 10px; }
   position: sticky;
   top: 0;
   height: 100vh;
+}
+
+/* Transicoes da navbar retratil. A classe ew-side-animate entra pelo tema
+   Discord so depois do primeiro frame, para o estado salvo nao animar no boot. */
+html.ew-side-animate .shell { transition: grid-template-columns 0.18s ease; }
+html.ew-side-animate .side {
+  transition: padding 0.18s ease, border-right-width 0.18s ease, opacity 0.18s ease, visibility 0s linear;
+}
+html.ew-side-animate.ew-side-collapsed .side {
+  transition: padding 0.18s ease, border-right-width 0.18s ease, opacity 0.18s ease, visibility 0s linear 0.18s;
+}
+
+/* Navbar retratil (usada pelo tema Discord): a coluna vira zero e a sidebar
+   perde padding/borda, sem capturar cliques nem foco do conteudo escondido. */
+html.ew-side-collapsed .shell { grid-template-columns: 0 minmax(0, 1fr); }
+html.ew-side-collapsed .side {
+  overflow: hidden;
+  padding: 0;
+  border-right-width: 0;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
 }
 .brand { font-weight: 700; font-size: 16px; padding: 4px 8px 12px; letter-spacing: 0.2px; }
 .brand span { color: var(--accent); }
@@ -230,8 +253,19 @@ label.field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; 
 @media (max-width: 800px) {
   .shell { grid-template-columns: 1fr; }
   .side { position: static; height: auto; }
+  /* No mobile a sidebar e um bloco no topo: recolher equivale a esconde-la.
+     Com a sidebar fora do grid, o main precisa voltar a ocupar a unica coluna. */
+  html.ew-side-collapsed .shell { grid-template-columns: 1fr; }
+  html.ew-side-collapsed .side { display: none; }
   .table th.merge-col, .table td.merge-col { display: none; }
   .table th.changes-col, .table td.changes-col { font-size: 11px; }
+}
+
+/* Sem animacao para quem prefere movimento reduzido. */
+@media (prefers-reduced-motion: reduce) {
+  html.ew-side-animate .shell,
+  html.ew-side-animate .side,
+  html.ew-side-animate.ew-side-collapsed .side { transition: none; }
 }
 
 .fix { display: inline-block; padding: 6px 10px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--line); font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px; color: var(--text); }
