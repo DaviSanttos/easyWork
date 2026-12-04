@@ -62,6 +62,10 @@ jobs:
           ./dist/EasyWork/EasyWork --selftest | tee selftest.txt
           grep -q "webview: qt" selftest.txt
 
+      - name: Enxugar Qt (Linux)
+        if: runner.os == 'Linux'
+        run: rm -rf dist/EasyWork/_internal/PySide6/Qt/translations
+
       - name: Selftest (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
