@@ -55,8 +55,18 @@ O selftest sobe o servidor, valida `/`, `/api/modules` e `/web/core.js` e sai.
 
 ## Baixar do GitHub Actions
 
-O workflow **desktop** roda em PRs que tocam no app e tambem manualmente
-(`workflow_dispatch`). Em tags `v*`, anexa os pacotes ao Release.
+O workflow **desktop** versiona e publica sozinho:
+
+- **Cada push na `main`** (merge de PR) gera a proxima versao de patch e
+  publica um Release: `v0.1.1`, `v0.1.2`, `v0.1.3`...
+- **Major/minor sao alterados por uma pessoa**: envie uma tag manual, por
+  exemplo `git tag v4.2.0 && git push origin v4.2.0`. O Release `v4.2.0` e
+  criado e o proximo push na `main` vira `v4.2.1`.
+- **PRs** rodam build + selftest e deixam os zips como artifacts do run, sem
+  criar Release.
+- **Run workflow** manual na `main` tambem publica a proxima versao.
+
+Cada Release recebe:
 
 - `EasyWork-windows-x64.zip`
 - `EasyWork-linux-x64.zip`

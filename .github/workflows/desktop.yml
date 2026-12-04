@@ -1,8 +1,12 @@
 name: desktop
 
+# Cada push na main publica uma nova versao de patch (v0.1.1, v0.1.2, ...).
+# Para mudar major/minor, envie uma tag manual (ex.: v1.0.0); o proximo
+# push na main vira v1.0.1.
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     tags: ["v*"]
   pull_request:
     paths:
@@ -15,12 +19,57 @@ on:
       - ".github/workflows/desktop.yml"
 
 concurrency:
-  group: desktop-${{ github.ref }}
-  cancel-in-progress: true
+  # Releases (main/tags/manual) rodam em fila; PRs podem rodar em paralelo.
+  group: desktop-${{ github.event_name == 'pull_request' && github.ref || 'release' }}
+  cancel-in-progress: false
 
 jobs:
+  version:
+    name: versao
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - id: version
+        name: Calcula a versao
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --tags --force --quiet
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            # Tag manual define major/minor (ou uma versao exata).
+            version="${GITHUB_REF_NAME#v}"
+          else
+            latest="$(git tag -l 'v[0-9]*' | sed 's/^v//' \
+              | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)"
+            if [ -z "$latest" ]; then
+              version="0.1.1"
+            else
+              major="${latest%%.*}"
+              rest="${latest#*.}"
+              minor="${rest%%.*}"
+              patch="${rest##*.}"
+              version="${major}.${minor}.$((patch + 1))"
+            fi
+          fi
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Tag invalida: v$version (esperado vX.Y.Z)" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          echo "Versao: v$version"
+
   build:
-    name: ${{ matrix.label }}
+    name: ${{ matrix.label }} (v${{ needs.version.outputs.version }})
+    needs: version
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     strategy:
@@ -91,13 +140,17 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: EasyWork-${{ matrix.label }}
+          name: EasyWork-${{ matrix.label }}-v${{ needs.version.outputs.version }}
           path: ${{ matrix.archive }}
           if-no-files-found: error
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    name: release v${{ needs.version.outputs.version }}
+    # Publica so em push na main, tag v* ou execucao manual na main.
+    if: >-
+      github.event_name != 'pull_request' &&
+      (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    needs: [version, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -108,5 +161,8 @@ jobs:
           merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ needs.version.outputs.tag }}
+          name: ${{ needs.version.outputs.tag }}
           files: artifacts/*.zip
           generate_release_notes: true
+          fail_on_unmatched_files: true
