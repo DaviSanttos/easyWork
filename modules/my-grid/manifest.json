@@ -1,4 +1,5 @@
 {
+  "package": "perfectview",
   "id": "my-grid",
   "name": "MyGrid",
   "version": "0.1.0",

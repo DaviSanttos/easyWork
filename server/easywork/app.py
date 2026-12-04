@@ -125,6 +125,7 @@ class Core:
             out.append({
                 "id": m.id, "name": m.name, "version": m.version,
                 "description": m.description, "enabled": enabled,
+                "package": m.package,
                 "global": global_url,
                 "permissions": m.permissions,
                 "github_scopes": m.github_scopes,

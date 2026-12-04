@@ -52,6 +52,7 @@ class Module:
     raw: dict[str, Any] = field(default_factory=dict)
     github_scopes: list[str] = field(default_factory=list)  # escopos do gh que o modulo usa
     cli: list[str] = field(default_factory=list)  # programas que o modulo precisa no PATH
+    package: str | None = None  # pacote de melhorias a que pertence (ex.: "perfectview")
 
     def unit(self, sub: Sub) -> str:
         return f"{self.id}.{sub.id}"
@@ -78,6 +79,9 @@ def _load_manifest(directory: Path) -> Module:
         )
     if not subs:
         raise RegistryError(f"{mid}: sem submodulos")
+    pkg = data.get("package")
+    if not isinstance(pkg, str) or not ID_RE.match(pkg):
+        pkg = None
     return Module(
         id=mid,
         name=data["name"],
@@ -91,6 +95,7 @@ def _load_manifest(directory: Path) -> Module:
         raw=data,
         github_scopes=list(data.get("github_scopes", [])),
         cli=list(data.get("cli", [])),
+        package=pkg,
     )
 
 
@@ -103,6 +108,12 @@ def discover(modules_dir: Path | None = None) -> dict[str, Module]:
         if d.is_dir() and (d / "manifest.json").is_file():
             m = _load_manifest(d)
             found[m.id] = m
+    # O modulo raiz de um pacote assume o proprio id como package, mesmo sem
+    # declarar a chave no manifesto (ex.: perfectview).
+    for pkg in {m.package for m in found.values() if m.package}:
+        root = found.get(pkg)
+        if root is not None and root.package is None:
+            root.package = pkg
     return found
 
 

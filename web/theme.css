@@ -184,6 +184,24 @@ label.field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; 
 .sub-row { display: flex; align-items: center; gap: 10px; }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
 
+/* pacote de extensoes (ex.: perfectView) */
+.pkg-card { border-color: var(--accent-soft); }
+.pkg-head { display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.pkg-head h2 { margin: 0; }
+.pkg-title { min-width: 0; }
+.pkg-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pkg-members {
+  margin-top: 14px;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: 1fr;
+  align-items: start;
+}
+.pkg-members > .card { background: var(--panel-2); box-shadow: none; padding: 12px 14px; }
+@media (min-width: 900px) {
+  .pkg-members { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 /* credenciais */
 .env-path { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: var(--panel-2); border: 1px dashed var(--line); border-radius: 10px; }
 .cred { display: grid; gap: 10px; }
