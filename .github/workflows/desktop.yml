@@ -67,7 +67,11 @@ jobs:
         shell: pwsh
         run: |
           $p = Start-Process -FilePath "dist\EasyWork\EasyWork.exe" -ArgumentList "--selftest" -Wait -PassThru
-          if ($p.ExitCode -ne 0) { throw "selftest falhou (exit $($p.ExitCode))" }
+          if ($p.ExitCode -ne 0) {
+            $log = Join-Path $env:USERPROFILE ".easywork\desktop.log"
+            if (Test-Path $log) { Get-Content $log }
+            throw "selftest falhou (exit $($p.ExitCode))"
+          }
 
       - name: Empacotar (Linux)
         if: runner.os == 'Linux'
