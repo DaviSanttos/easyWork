@@ -68,7 +68,7 @@ Extensoes de recurso ligadas ao board:
 | `discord-theme` | tema escuro no estilo Discord |
 | `enchance-animations` | movimento sutil em modais, drawer, botoes e entradas ocasionais (respeita reduced motion) |
 | `my-grid` | edicao da ordem da navbar esquerda com arrastar-e-soltar e salvar |
-| `terminals` | gerencia scripts/processos locais, start/stop, logs persistentes e picker de arquivos |
+| `terminals` | monta fluxos de comandos em sequencia, roda varios ao mesmo tempo e acompanha os logs lado a lado |
 
 Cada recurso do `perfectview` e um submodulo independente na aba **Extensoes**.
 
@@ -100,8 +100,9 @@ e fechados. Backend `GET /prs`, somente leitura.
 ### `daily`
 
 Aba **Daily** (grupo Dia a dia): escreve a daily em secoes (ontem, hoje, impedimento), adiciona
-linhas e copia tudo; `@` referencia issues (ex.: `@Issue 2039`). Backend `GET /search`, somente
-leitura; org/repo opcionais na config.
+linhas e copia tudo; `@` referencia issues (ex.: `@Issue 2039`). As dailies ficam salvas por dia
+em `~/.easywork/daily/<YYYY-MM-DD>.json`, com navegacao entre datas e historico; o localStorage
+funciona como cache. Backend `GET/PUT /day`, `GET /days` e `GET /search`; org/repo opcionais na config.
 
 ## Estrutura
 
