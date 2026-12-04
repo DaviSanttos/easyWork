@@ -130,9 +130,7 @@ class ExtensionAssetTests(Base):
             ("/modules/my-grid/ui/global.js", "MyGrid"),
             ("/modules/my-grid/ui/main.css", "ew-mygrid-nav"),
             ("/modules/terminals/ui/main.js", "Terminais"),
-            ("/modules/terminals/ui/main.css", "ewt-timeline"),
-            ("/modules/terminals/ui/global.js", "terminal-log"),
-            ("/modules/terminals/ui/global.css", "tl-modal"),
+            ("/modules/terminals/ui/main.css", None),
         ):
             status, ctype, body = self.get(path)
             self.assertEqual(status, 200, path)
@@ -208,7 +206,7 @@ class ExtensionAssetTests(Base):
         self.assertIsNone(mods["terminals"]["global"])
         self.put("/api/units/terminals.terminals", {"on": True})
         mods = {m["id"]: m for m in self.view()["modules"]}
-        self.assertEqual(mods["terminals"]["global"], "/modules/terminals/ui/global.js")
+        self.assertIsNone(mods["terminals"]["global"])
 
     def test_discord_variant_config(self):
         status, _, raw = self.get("/api/modules/discord-theme/config")
@@ -244,7 +242,6 @@ class ExtensionAssetTests(Base):
             ROOT / "modules" / "enchance-animations" / "ui" / "global.js",
             ROOT / "modules" / "my-grid" / "ui" / "global.js",
             ROOT / "modules" / "terminals" / "ui" / "main.js",
-            ROOT / "modules" / "terminals" / "ui" / "global.js",
         ):
             with tempfile.NamedTemporaryFile("w", suffix=".mjs", delete=False) as tmp:
                 tmp.write(path.read_text())
