@@ -64,8 +64,8 @@ O workflow **desktop** roda em PRs que tocam no app e tambem manualmente
 Basta descompactar e executar `EasyWork` (Windows: `EasyWork.exe`).
 Os pacotes sao **portateis**: nao instalam nada no sistema.
 
-- Windows: ~40 MB, janela nativa via WebView2 (Edge ja vem no sistema).
-- Linux: ~370 MB, janela nativa com QtWebEngine embutido (nada de Python
+- Windows: ~13 MB, janela nativa via WebView2 (Edge ja vem no sistema).
+- Linux: ~400 MB, janela nativa com QtWebEngine embutido (nada de Python
   ou Qt instalado na maquina).
 
 Se preferir um pacote Linux bem menor (~25 MB), gere **sem PySide6**: o app
