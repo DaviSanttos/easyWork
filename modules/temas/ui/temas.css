@@ -1,0 +1,66 @@
+/* Temas: estilos neutros que acompanham o modulo (nao a paleta escolhida).
+   Hoje: a aba de recolher/expandir a sidebar, disponivel em qualquer tema. */
+
+.ew-side-toggle {
+  position: fixed;
+  top: 14px;
+  left: var(--side-w);
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 54px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-left: 0;
+  border-radius: 0 8px 8px 0;
+  background: var(--panel-2);
+  color: var(--muted);
+  box-shadow: var(--shadow);
+  line-height: 0;
+  cursor: pointer;
+  transition: left 0.18s ease, background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+html.ew-side-collapsed .ew-side-toggle {
+  left: 0;
+}
+
+.ew-side-toggle:hover {
+  background: var(--panel);
+  border-color: var(--muted);
+  color: var(--text);
+}
+
+.ew-side-toggle:active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.ew-side-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.ew-side-toggle svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+}
+
+/* No mobile a sidebar vira um bloco no topo; a aba desce para o canto inferior
+   esquerdo para nao cobrir o titulo da pagina e segue acessivel ao recolher. */
+@media (max-width: 800px) {
+  .ew-side-toggle {
+    top: auto;
+    bottom: 16px;
+    left: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ew-side-toggle {
+    transition: none;
+  }
+}

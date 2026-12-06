@@ -17,6 +17,9 @@ async function loadGlobals() {
 }
 
 // --- tema ------------------------------------------------------------------
+// Sem a extensao Temas, o nucleo mantem o alternador claro/escuro original e
+// le a escolha salva. O global do modulo Temas aplica a escolha dele por cima
+// quando estiver ligado.
 const THEME_KEY = "easywork.theme";
 function setTheme(t) {
   document.documentElement.dataset.theme = t;
@@ -47,7 +50,7 @@ function svgEl(tag, attrs) {
   return el;
 }
 
-function sideIcon(href, title, shapes) {
+function sideIcon(href, title, shapes, extra) {
   const svg = svgEl("svg", {
     viewBox: "0 0 24 24",
     width: 18,
@@ -60,7 +63,7 @@ function sideIcon(href, title, shapes) {
     "aria-hidden": "true",
   });
   for (const [tag, attrs] of shapes) svg.append(svgEl(tag, attrs));
-  return h("a", { href, "data-link": "", class: "side-icon", title, "aria-label": title }, svg);
+  return h("a", { href, "data-link": "", class: "side-icon", title, "aria-label": title }, svg, extra || null);
 }
 
 // Peca de quebra-cabeca (Extensoes).
@@ -76,7 +79,25 @@ const ICON_PLUG = [
   ["path", { d: "M12 15v6" }],
 ];
 
+// Paleta com tinta e pontos de cor (Temas).
+const ICON_PALETTE = [
+  ["path", { d: "M12 3a9 9 0 1 0 0 18h1.3a2.2 2.2 0 0 0 0-4.4H12a2.2 2.2 0 0 1 0-4.4h4.2A4.3 4.3 0 0 0 16.2 3H12z" }],
+  ["circle", { cx: "7.4", cy: "11", r: "1.15", fill: "currentColor", stroke: "none" }],
+  ["circle", { cx: "9.6", cy: "7", r: "1.15", fill: "currentColor", stroke: "none" }],
+  ["circle", { cx: "14.2", cy: "6.8", r: "1.15", fill: "currentColor", stroke: "none" }],
+];
+
 function sideFoot(ghProblem) {
+  const hasThemes = view.nav.some((n) => n.path === "/temas");
+  if (hasThemes) {
+    return h("div", { class: "side-foot" },
+      h("div", { class: "side-icons" },
+        sideIcon("/modules", "Extensoes", ICON_PUZZLE),
+        sideIcon("/conexoes", "Conexoes", ICON_PLUG, ghProblem ? pill("!", "warn") : null),
+        sideIcon("/temas", "Temas", ICON_PALETTE)),
+      h("span", { class: "side-ver" }, `v${view.version}`));
+  }
+  // Sem Temas: rodape original com dropdown Integracoes e alternador claro/escuro.
   const panel = h("div", { class: "side-panel", hidden: true },
     link("/modules", "Extensoes"),
     link("/conexoes", "Conexoes", ghProblem ? pill("!", "warn") : null));
@@ -88,16 +109,13 @@ function sideFoot(ghProblem) {
   const onPath = isSetup(location.pathname);
   return h("div", { class: "side-foot" },
     panel,
-    h("div", { class: "side-icons" },
-      sideIcon("/modules", "Extensoes", ICON_PUZZLE),
-      sideIcon("/conexoes", "Conexoes", ICON_PLUG)),
     h("button", {
       class: `side-btn side-integrations${onPath ? " on" : ""}`,
       onclick: () => { panel.hidden = !panel.hidden; },
     }, "Integracoes", ghProblem ? pill("!", "warn") : null),
     h("button", {
       class: "side-btn side-theme",
-      onclick: () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"),
+      onclick: () => setTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light"),
     }, "Alternar tema"),
     h("span", { class: "side-ver" }, `v${view.version}`));
 }
@@ -107,7 +125,8 @@ let sideSignature = "";
 function updateSideActive() {
   for (const a of $side.querySelectorAll("a[data-link]")) {
     const href = (a.getAttribute("href") || "").split("?")[0];
-    a.classList.toggle("on", href === location.pathname);
+    const nested = a.classList.contains("side-icon") && location.pathname.startsWith(`${href}/`);
+    a.classList.toggle("on", href === location.pathname || nested);
   }
   const setupBtn = $side.querySelector(".side-integrations");
   if (setupBtn) setupBtn.classList.toggle("on", isSetup(location.pathname));

@@ -79,7 +79,7 @@ class ExtensionAssetTests(Base):
 
     def test_each_feature_is_an_extension_card_without_nav(self):
         mods = {m["id"]: m for m in self.view()["modules"]}
-        for mid in ("perfectview", "issue-viewer", "ai-providers", "pegasus-cursor", "discord-theme", "enchance-animations", "my-grid"):
+        for mid in ("perfectview", "issue-viewer", "ai-providers", "pegasus-cursor", "enchance-animations", "my-grid"):
             self.assertIn(mid, mods)
             self.assertTrue(all(not sub["nav"] for sub in mods[mid]["submodules"]), mid)
         perfect = mods["perfectview"]
@@ -90,9 +90,11 @@ class ExtensionAssetTests(Base):
         )
         for mid in ("perfectview", "issue-viewer", "ai-providers", "pegasus-cursor"):
             self.assertTrue(mods[mid]["enabled"], mid)
-        self.assertFalse(mods["discord-theme"]["enabled"])
         self.assertFalse(mods["enchance-animations"]["enabled"])
         self.assertFalse(mods["my-grid"]["enabled"])
+        self.assertIn("temas", mods)
+        self.assertFalse(mods["temas"]["enabled"])
+        self.assertTrue(mods["temas"]["submodules"][0]["nav"])
         for mid in ("my-prs", "daily"):
             self.assertIn(mid, mods)
             self.assertTrue(mods[mid]["enabled"], mid)
@@ -104,7 +106,7 @@ class ExtensionAssetTests(Base):
         self.assertEqual({n["path"] for n in self.view()["nav"]}, {"/board", "/reviews", "/my-prs", "/daily", "/do-apps"})
 
     def test_feature_assets_are_served_from_their_modules(self):
-        self.put("/api/units/discord-theme.theme", {"on": True})
+        self.put("/api/units/temas.themes", {"on": True})
         self.put("/api/units/enchance-animations.animations", {"on": True})
         self.put("/api/units/my-grid.nav-order", {"on": True})
         self.put("/api/units/terminals.terminals", {"on": True})
@@ -123,8 +125,14 @@ class ExtensionAssetTests(Base):
             ("/modules/issue-viewer/ui/viewer.css", ".iv-drawer"),
             ("/modules/pegasus-cursor/ui/global.js", "Pegasus"),
             ("/modules/pegasus-cursor/ui/cursor.css", "--ew-cursor"),
-            ("/modules/discord-theme/ui/global.js", "Discord"),
-            ("/modules/discord-theme/ui/theme.css", "--accent: #5865f2"),
+            ("/modules/temas/ui/global.js", "initTemas"),
+            ("/modules/temas/ui/theme.js", "applyTheme"),
+            ("/modules/temas/ui/main.js", "Restaurar padrão"),
+            ("/modules/temas/ui/main.css", ".tm-grid"),
+            ("/modules/temas/ui/temas.css", "ew-side-toggle"),
+            ("/modules/temas/ui/themes/themes.json", '"discord"'),
+            ("/modules/temas/ui/themes/discord.css", "--accent: #5865f2"),
+            ("/modules/temas/ui/themes/midnight.css", "--accent: #38d6ff"),
             ("/modules/enchance-animations/ui/global.js", "EnchanceAnimations"),
             ("/modules/enchance-animations/ui/animations.css", "prefers-reduced-motion"),
             ("/modules/my-grid/ui/global.js", "MyGrid"),
@@ -187,14 +195,14 @@ class ExtensionAssetTests(Base):
         self.assertEqual(mods["pegasus-cursor"]["global"], "/modules/pegasus-cursor/ui/global.js")
         self.assertEqual(mods["issue-viewer"]["global"], "/modules/issue-viewer/ui/viewer.js")
         self.assertEqual(mods["perfectview"]["global"], "/modules/perfectview/ui/global.js")
-        self.assertIsNone(mods["discord-theme"]["global"])
+        self.assertIsNone(mods["temas"]["global"])
         self.put("/api/units/pegasus-cursor.cursor", {"on": False})
         mods = {m["id"]: m for m in self.view()["modules"]}
         self.assertIsNone(mods["pegasus-cursor"]["global"])
         self.assertEqual(self.get("/modules/pegasus-cursor/ui/global.js")[0], 404)
-        self.put("/api/units/discord-theme.theme", {"on": True})
+        self.put("/api/units/temas.themes", {"on": True})
         mods = {m["id"]: m for m in self.view()["modules"]}
-        self.assertEqual(mods["discord-theme"]["global"], "/modules/discord-theme/ui/global.js")
+        self.assertEqual(mods["temas"]["global"], "/modules/temas/ui/global.js")
         self.assertIsNone(mods["enchance-animations"]["global"])
         self.put("/api/units/enchance-animations.animations", {"on": True})
         mods = {m["id"]: m for m in self.view()["modules"]}
@@ -208,14 +216,24 @@ class ExtensionAssetTests(Base):
         mods = {m["id"]: m for m in self.view()["modules"]}
         self.assertIsNone(mods["terminals"]["global"])
 
-    def test_discord_variant_config(self):
-        status, _, raw = self.get("/api/modules/discord-theme/config")
+    def test_temas_theme_state_routes(self):
+        self.put("/api/units/temas.themes", {"on": True})
+        status, _, raw = self.get("/api/m/temas/themes")
         self.assertEqual(status, 200)
-        self.assertEqual(json.loads(raw), {"variant": "default"})
-        status, body = self.put("/api/modules/discord-theme/config", {"variant": "dracula"})
+        data = json.loads(raw)
+        self.assertEqual(
+            [t["id"] for t in data["themes"]],
+            ["dark", "light", "discord", "discord-dracula", "discord-light",
+             "discord-high-contrast", "midnight"],
+        )
+        self.assertEqual(data["selected"], {"theme": "discord", "accent": ""})
+        self.assertEqual(data["fallback"], "dark")
+        status, body = self.put("/api/m/temas/theme", {"theme": "midnight", "accent": "#ABCDEF"})
         self.assertEqual(status, 200)
-        self.assertEqual(body["variant"], "dracula")
-        self.assertEqual(self.put("/api/modules/discord-theme/config", {"variant": "neon"})[0], 400)
+        self.assertEqual(body["theme"], "midnight")
+        self.assertEqual(body["accent"], "#abcdef")
+        self.assertEqual(self.put("/api/m/temas/theme", {"theme": "neon"})[0], 400)
+        self.assertEqual(self.put("/api/m/temas/theme", {"theme": "dark", "accent": "azul"})[0], 400)
 
     def test_perfectview_config_defaults(self):
         status, _, raw = self.get("/api/modules/perfectview/config")
@@ -238,13 +256,15 @@ class ExtensionAssetTests(Base):
             ROOT / "modules" / "daily" / "ui" / "main.js",
             ROOT / "modules" / "issue-viewer" / "ui" / "viewer.js",
             ROOT / "modules" / "pegasus-cursor" / "ui" / "global.js",
-            ROOT / "modules" / "discord-theme" / "ui" / "global.js",
+            ROOT / "modules" / "temas" / "ui" / "global.js",
+            ROOT / "modules" / "temas" / "ui" / "theme.js",
+            ROOT / "modules" / "temas" / "ui" / "main.js",
             ROOT / "modules" / "enchance-animations" / "ui" / "global.js",
             ROOT / "modules" / "my-grid" / "ui" / "global.js",
             ROOT / "modules" / "terminals" / "ui" / "main.js",
         ):
-            with tempfile.NamedTemporaryFile("w", suffix=".mjs", delete=False) as tmp:
-                tmp.write(path.read_text())
+            with tempfile.NamedTemporaryFile("w", suffix=".mjs", delete=False, encoding="utf-8") as tmp:
+                tmp.write(path.read_text(encoding="utf-8"))
                 name = tmp.name
             try:
                 proc = subprocess.run([node, "--check", name], capture_output=True, text=True)

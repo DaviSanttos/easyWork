@@ -1,0 +1,23 @@
+{
+  "id": "temas",
+  "name": "Temas",
+  "version": "0.1.0",
+  "description": "Escolha e personalize o tema da aplicacao; a escolha fica salva.",
+  "permissions": [],
+  "config": [],
+  "backend": "backend.py",
+  "global": "ui/global.js",
+  "submodules": [
+    {
+      "id": "themes",
+      "name": "Temas",
+      "defaultOn": false,
+      "permissions": [],
+      "nav": {
+        "label": "Temas",
+        "path": "/temas",
+        "group": "Aparencia"
+      }
+    }
+  ]
+}

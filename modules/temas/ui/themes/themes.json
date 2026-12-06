@@ -1,0 +1,60 @@
+{
+  "themes": [
+    {
+      "id": "dark",
+      "label": "Escuro",
+      "description": "Tema escuro do nucleo, sem arquivo CSS extra.",
+      "mode": "dark",
+      "colors": ["#0b0d12", "#12151c", "#e6e8ee", "#7c93ff"],
+      "builtin": true
+    },
+    {
+      "id": "light",
+      "label": "Claro",
+      "description": "Tema claro do nucleo, sem arquivo CSS extra.",
+      "mode": "light",
+      "colors": ["#f5f6f8", "#ffffff", "#1a1d24", "#3b5bdb"],
+      "builtin": true
+    },
+    {
+      "id": "discord",
+      "label": "Discord",
+      "description": "Tema padrao inspirado no Discord, com a paleta original.",
+      "mode": "dark",
+      "colors": ["#313338", "#2b2d31", "#f2f3f5", "#5865f2"],
+      "builtin": false
+    },
+    {
+      "id": "discord-dracula",
+      "label": "Discord Dracula",
+      "description": "Variante Dracula do tema Discord, com roxo e rosa.",
+      "mode": "dark",
+      "colors": ["#282a36", "#21222c", "#f8f8f2", "#bd93f9"],
+      "builtin": false
+    },
+    {
+      "id": "discord-light",
+      "label": "Discord Light",
+      "description": "Variante clara do tema Discord.",
+      "mode": "light",
+      "colors": ["#f2f3f5", "#ffffff", "#060607", "#5865f2"],
+      "builtin": false
+    },
+    {
+      "id": "discord-high-contrast",
+      "label": "Discord Alto contraste",
+      "description": "Variante do Discord com contraste reforcado.",
+      "mode": "dark",
+      "colors": ["#000000", "#0a0a0a", "#ffffff", "#8b9bff"],
+      "builtin": false
+    },
+    {
+      "id": "midnight",
+      "label": "Meia-noite",
+      "description": "Azul profundo com acento ciano, construido so com as variaveis do nucleo.",
+      "mode": "dark",
+      "colors": ["#070b16", "#0d1424", "#e6f0ff", "#38d6ff"],
+      "builtin": false
+    }
+  ]
+}

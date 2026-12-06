@@ -23,12 +23,11 @@ from test_core import Base, FakeGh  # noqa: E402
 PACKAGE = "perfectview"
 PACKAGE_MODULES = {
     "perfectview",
-    "discord-theme",
     "enchance-animations",
     "pegasus-cursor",
     "my-grid",
 }
-STANDALONE = ("terminals", "daily", "issue-viewer", "ai-providers", "my-prs")
+STANDALONE = ("terminals", "daily", "issue-viewer", "ai-providers", "my-prs", "temas")
 
 
 def manifest(module_id, package=None):

@@ -1,10 +1,13 @@
-// Discord Theme: aplica/remove a classe do tema e a variante de cores escolhida.
+// Temas: aplica o tema salvo no boot, reage ao ligar/desligar do modulo e
+// oferece o botao de recolher a sidebar. Os estilos neutros ficam em temas.css.
 
-const UNIT = "discord-theme.theme";
-const CSS_HREF = "/modules/discord-theme/ui/theme.css";
-const CONFIG_URL = "/api/modules/discord-theme/config";
-const ROOT_CLASS = "ew-discord";
-const VARIANTS = new Set(["default", "dracula", "light", "high-contrast"]);
+import {
+  applyTheme, loadTheme, readCatalog, readHint, rememberHint, resetTheme,
+} from "./theme.js";
+
+const MODULE_ID = "temas";
+const UNIT = "temas.themes";
+const THEMES_CSS = "/modules/temas/ui/temas.css";
 const SIDE_KEY = "easywork.side.collapsed";
 const SIDE_CLASS = "ew-side-collapsed";
 const SIDE_ANIM_CLASS = "ew-side-animate";
@@ -12,14 +15,15 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 const CHEVRON_LEFT = "M10 3 5 8l5 5";
 const CHEVRON_RIGHT = "M6 3l5 5-5 5";
 
-let enabled = true;
-let variant = "default";
-let configLoaded = false;
+let enabled = false;
+let state = null;
+let loaded = false;
+let started = false;
 let sideCollapsed = readSideCollapsed();
 let sideButton = null;
 
-// Preferencia da navbar recolhida: "1"/"0" em localStorage, sem quebrar em
-// navegacao privada/armazenamento bloqueado.
+// Preferencia da navbar recolhida: "1"/"0" no localStorage, tolerante a
+// navegacao privada ou armazenamento bloqueado.
 function readSideCollapsed() {
   try {
     return window.localStorage.getItem(SIDE_KEY) === "1";
@@ -36,7 +40,20 @@ function saveSideCollapsed(collapsed) {
   }
 }
 
-// Chevron desenhado via DOM (sem innerHTML); a direcao e trocada no path.
+function ensureThemesCss() {
+  if (document.querySelector('link[data-ew-css="temas"]')) return;
+  const link = document.createElement("link");
+  link.rel = "stylesheet";
+  link.href = THEMES_CSS;
+  link.dataset.ewCss = "temas";
+  document.head.append(link);
+}
+
+function removeThemesCss() {
+  for (const link of document.querySelectorAll('link[data-ew-css="temas"]')) link.remove();
+}
+
+// Chevron desenhado via DOM (sem innerHTML); a direcao troca no path.
 function sideChevron() {
   const svg = document.createElementNS(SVG_NS, "svg");
   svg.setAttribute("viewBox", "0 0 16 16");
@@ -91,69 +108,70 @@ function removeSideButton() {
   sideButton = null;
 }
 
-function ensureCss() {
-  if (document.querySelector('link[data-ew-css="discord-theme"]')) return;
-  const link = document.createElement("link");
-  link.rel = "stylesheet";
-  link.href = CSS_HREF;
-  link.dataset.ewCss = "discord-theme";
-  document.head.append(link);
-}
-
-function apply() {
-  ensureCss();
-  const root = document.documentElement;
-  root.classList.toggle(ROOT_CLASS, enabled);
-  // A retracao so vale para o tema Discord: fora dele a classe e removida,
-  // mas a preferencia continua guardada para quando o tema voltar.
-  root.classList.toggle(SIDE_CLASS, enabled && sideCollapsed);
-  if (variant === "default") root.removeAttribute("data-discord-variant");
-  else root.setAttribute("data-discord-variant", variant);
-  // O botao nasce/morre junto com o tema, e nao interfere em outros temas.
-  if (enabled) ensureSideButton();
-  else removeSideButton();
-}
-
-async function loadConfig() {
-  try {
-    const res = await fetch(CONFIG_URL, { headers: { Accept: "application/json" } });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    variant = VARIANTS.has(data.variant) ? data.variant : "default";
-    configLoaded = true;
-  } catch {
-    variant = "default";
+function applyEnabled() {
+  if (!enabled) {
+    resetTheme();
+    document.documentElement.classList.remove(SIDE_CLASS);
+    removeSideButton();
+    removeThemesCss();
+    return;
   }
-  apply();
+  ensureThemesCss();
+  // O hint e atualizado pela pagina /temas a cada mudanca, entao ele vence o
+  // estado carregado no boot quando o usuario troca de tema e navega.
+  const current = readHint() || state || { theme: "discord", accent: "" };
+  applyTheme(current, readCatalog());
+  document.documentElement.classList.toggle(SIDE_CLASS, sideCollapsed);
+  ensureSideButton();
+}
+
+async function refreshTheme() {
+  try {
+    state = await loadTheme();
+    rememberHint(state);
+  } catch {
+    // Sem servidor ou submodulo desligado: segue com o hint (ou o padrao).
+    return;
+  }
+  if (enabled) applyTheme(state, readCatalog());
 }
 
 function moduleIsOn(view) {
-  const m = view && Array.isArray(view.modules) ? view.modules.find((x) => x.id === "discord-theme") : null;
+  const m = view && Array.isArray(view.modules)
+    ? view.modules.find((item) => item.id === MODULE_ID)
+    : null;
   return !!(m && m.enabled && m.submodules.some((s) => s.unit === UNIT && s.enabled));
 }
 
-export function initDiscordTheme() {
-  if (typeof document === "undefined") return;
+export function initTemas() {
+  if (typeof document === "undefined" || started) return;
+  started = true;
+  // O script global so e importado quando o modulo esta ligado. Aplica o hint
+  // antes de qualquer fetch para evitar o piscar do tema padrao do nucleo.
+  state = readHint();
+  enabled = true;
+  applyEnabled();
+  loaded = true;
+  refreshTheme();
+
   window.addEventListener("easywork:modules", (event) => {
+    const wasEnabled = enabled;
     enabled = moduleIsOn(event.detail);
-    // Aplica ja no toggle (o botao acompanha o tema na hora) e, se preciso,
-    // busca a variante de cores em seguida.
-    apply();
-    if (enabled && !configLoaded) loadConfig();
+    if (!enabled) {
+      applyEnabled();
+      return;
+    }
+    applyEnabled();
+    if (!loaded || !wasEnabled) {
+      loaded = true;
+      refreshTheme();
+    }
   });
-  window.addEventListener("easywork:module-config", (event) => {
-    const detail = event.detail || {};
-    if (detail.id !== "discord-theme") return;
-    variant = VARIANTS.has(detail.config.variant) ? detail.config.variant : "default";
-    configLoaded = true;
-    apply();
-  });
-  apply();
-  loadConfig();
+
   // Habilita as transicoes so depois do primeiro frame: restaurar o estado
-  // persistido no boot nao deve deslizar a sidebar.
+  // salvo no boot nao deve deslizar a sidebar.
   const raf = typeof requestAnimationFrame === "function" ? requestAnimationFrame : (fn) => fn();
   raf(() => document.documentElement.classList.add(SIDE_ANIM_CLASS));
 }
 
-initDiscordTheme();
+initTemas();
