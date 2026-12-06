@@ -37,6 +37,12 @@ const MAX_CARD_TEXT = 2000;
 const MAX_CELL_TEXT = 400;
 const COORD_LIMIT = 1000000;
 const HINT_MS = 2800;
+// O palco passa por baixo da barra flutuante; a origem do mundo (view 0,0) fica
+// logo abaixo dela. Toda conversao ponteiro <-> mundo desconta esta altura.
+const INSET_TOP = 56;
+const INSET_BOTTOM = 64;
+// Abaixo desta largura a lista e o inspetor viram paineis sobre o palco.
+const COMPACT_W = 860;
 
 const COLORS = [
   { hex: "#f2c94c", name: "Amarelo" },
@@ -51,9 +57,11 @@ const COLORS = [
 const INK = "#1f2328";
 const INK_SWATCH = { hex: INK, name: "Tinta" };
 const STROKE_SIZES = { s: 2, m: 4, l: 8, xl: 14 };
-const SIZE_OPTIONS = [["s", "P", "Fino"], ["m", "M", "Médio"], ["l", "G", "Grosso"], ["xl", "GG", "Muito grosso"]];
-const FILL_OPTIONS = [["none", "Vazio"], ["semi", "Véu"], ["solid", "Cheio"]];
-const DASH_OPTIONS = [["solid", "Contínuo"], ["dashed", "Tracejado"], ["dotted", "Pontilhado"]];
+// Opcoes dos controles segmentados: [id, nome, icone] (sem icone, mostra o nome).
+const SIZE_OPTIONS = [["s", "Fino", "sizeS"], ["m", "Médio", "sizeM"], ["l", "Grosso", "sizeL"], ["xl", "Muito grosso", "sizeXl"]];
+const FILL_OPTIONS = [["none", "Vazio", "fillNone"], ["semi", "Véu", "fillSemi"], ["solid", "Cheio", "fillSolid"]];
+const DASH_OPTIONS = [["solid", "Contínuo", "dashSolid"], ["dashed", "Tracejado", "dashDashed"], ["dotted", "Pontilhado", "dashDotted"]];
+const TEXT_SIZES = [["h1", "Título"], ["h2", "Subtítulo"], ["body", "Corpo"]];
 const SHAPE_KINDS = ["rect", "ellipse", "diamond", "line", "arrow"];
 const LINE_KINDS = ["line", "arrow"];
 const SHAPE_LABELS = { rect: "Retângulo", ellipse: "Elipse", diamond: "Losango", line: "Linha", arrow: "Seta" };
@@ -124,57 +132,82 @@ function ensureCss() {
   document.head.append(link);
 }
 
-// Icones de traco fino desenhados via DOM (nunca innerHTML). Cada icone e uma
-// lista de paths num viewBox 24x24; a cor vem de currentColor.
+// Icones originais desenhados via DOM (nunca innerHTML), viewBox 24x24. Cada
+// parte e um path em currentColor ou [path, opcoes]: soft (preenchimento leve),
+// solid (preenchido), w (espessura), dash (tracejado), ink (cor da caneta).
 const SVG_NS = "http://www.w3.org/2000/svg";
+const tile = (x, y, w, h, r) =>
+  `M${x + r} ${y}h${w - 2 * r}a${r} ${r} 0 0 1 ${r} ${r}v${h - 2 * r}a${r} ${r} 0 0 1 ${-r} ${r}h${2 * r - w}a${r} ${r} 0 0 1 ${-r} ${-r}v${2 * r - h}a${r} ${r} 0 0 1 ${r} ${-r}z`;
+const SOFT = { soft: true };
+const DOT = { w: 2.6 };
 const ICONS = {
-  mark: ["M12 2.5v5", "M12 16.5v5", "M2.5 12h5", "M16.5 12h5", "M15.5 12a3.5 3.5 0 1 1-7 0a3.5 3.5 0 1 1 7 0"],
-  note: ["M5 4h10l4 4v12H5z", "M15 4v4h4", "M8.5 12.5h7", "M8.5 16h4.5"],
-  text: ["M5 7V5h14v2", "M12 5v14", "M9 19h6"],
-  kanban: ["M4 4.5h4.5v15H4z", "M10.75 4.5h4.5v10h-4.5z", "M17.5 4.5H20v6.5h-2.5"],
-  sheet: ["M4 5h16v14H4z", "M4 10h16", "M4 14.5h16", "M9.5 5v14"],
-  frame: ["M4 8.5V4h4.5", "M15.5 4H20v4.5", "M20 15.5V20h-4.5", "M8.5 20H4v-4.5"],
-  undo: ["M9 14.5 4.5 10 9 5.5", "M4.5 10H14a5.5 5.5 0 0 1 0 11h-2.5"],
-  redo: ["M15 14.5 19.5 10 15 5.5", "M19.5 10H10a5.5 5.5 0 0 0 0 11h2.5"],
+  note: [["M6.5 4h11A2.5 2.5 0 0 1 20 6.5v8L14.5 20h-8A2.5 2.5 0 0 1 4 17.5v-11A2.5 2.5 0 0 1 6.5 4z", SOFT], "M14.5 20v-3a2.5 2.5 0 0 1 2.5-2.5h3", "M8 8.75h8", "M8 12.25h4"],
+  text: ["M5 8V6.5A1.5 1.5 0 0 1 6.5 5h11A1.5 1.5 0 0 1 19 6.5V8", "M12 5v14", "M9.25 19h5.5"],
+  kanban: [[tile(3.5, 4.5, 4.75, 15, 1.6), SOFT], [tile(9.75, 4.5, 4.75, 10, 1.6), SOFT], [tile(16, 4.5, 4.75, 6.5, 1.6), SOFT]],
+  sheet: [[tile(3.5, 5, 17, 14, 2.6), SOFT], "M3.5 9.75h17", "M3.5 14.4h17", "M9.5 9.75V19"],
+  frame: [[tile(3.5, 4.5, 17, 15, 3.6), SOFT], "M7.25 8.5h5"],
+  undo: ["M8.5 13.5l-4-4 4-4", "M4.5 9.5h9.75a5 5 0 0 1 0 10H11"],
+  redo: ["M15.5 13.5l4-4-4-4", "M19.5 9.5H9.75a5 5 0 0 0 0 10H13"],
   minus: ["M6 12h12"],
   plus: ["M12 6v12", "M6 12h12"],
-  fit: ["M4 9V4h5", "M15 4h5v5", "M20 15v5h-5", "M9 20H4v-5", "M9.5 9.5h5v5h-5z"],
-  panel: ["M4 5h16v14H4z", "M14.5 5v14", "M16.75 9h1", "M16.75 12h1"],
-  close: ["M7 7l10 10", "M17 7 7 17"],
-  pencil: ["M4.5 19.5h4l10.5-10.5-4-4L4.5 15.5z", "M13 7l4 4"],
-  copy: ["M9 9h10.5v10.5H9z", "M15 9V4.5H4.5V15H9"],
-  trash: ["M5 7h14", "M9.5 7V4.5h5V7", "M7 7l1 12.5h8L17 7"],
-  grip: ["M9 6h.01", "M15 6h.01", "M9 12h.01", "M15 12h.01", "M9 18h.01", "M15 18h.01"],
-  row: ["M4 6h16v12H4z", "M4 12h16"],
-  col: ["M6 4h12v16H6z", "M12 4v16"],
-  select: ["M5.5 3.5l12.5 7-5.4 1.5-2.6 5.5z", "M12.6 12l4.4 5.5"],
+  fit: ["M4.5 9V7A2.5 2.5 0 0 1 7 4.5h2", "M15 4.5h2A2.5 2.5 0 0 1 19.5 7v2", "M19.5 15v2a2.5 2.5 0 0 1-2.5 2.5h-2", "M9 19.5H7A2.5 2.5 0 0 1 4.5 17v-2", [tile(8.75, 9.5, 6.5, 5, 1.2), SOFT]],
+  rail: [tile(3.5, 5, 17, 14, 3), ["M6.5 5h3v14h-3a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3z", SOFT]],
+  adjust: ["M4 8h7.5", "M16.5 8H20", "M4 16h3.5", "M12.5 16H20", ["M16.5 8a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0", SOFT], ["M12.5 16a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0", SOFT]],
+  close: ["M7.5 7.5l9 9", "M16.5 7.5l-9 9"],
+  more: [["M6 12h.01", DOT], ["M12 12h.01", DOT], ["M18 12h.01", DOT]],
+  chevron: ["M9.5 6.5 15 12l-5.5 5.5"],
+  search: ["M16 10.5a5.5 5.5 0 1 1-11 0a5.5 5.5 0 1 1 11 0", "M14.75 14.75 19 19"],
+  lock: [[tile(5.75, 10.75, 12.5, 9, 2.5), SOFT], "M8.5 10.75V8a3.5 3.5 0 0 1 7 0v2.75"],
+  pencil: ["M15.2 5l3.8 3.8L9 18.8l-4.6.8.8-4.6z", "M13 7.2l3.8 3.8"],
+  copy: [[tile(8.5, 8.5, 11.5, 11.5, 2.6), SOFT], "M15.5 5.6A2.6 2.6 0 0 0 13.4 4H6.6A2.6 2.6 0 0 0 4 6.6v6.8a2.6 2.6 0 0 0 1.6 2.1"],
+  trash: ["M4.5 7h15", "M9.5 7V5.5A1.5 1.5 0 0 1 11 4h2a1.5 1.5 0 0 1 1.5 1.5V7", "M6.5 7l.8 10.7a2 2 0 0 0 2 1.8h5.4a2 2 0 0 0 2-1.8L17.5 7"],
+  front: ["M4.5 14.5V7A2.5 2.5 0 0 1 7 4.5h7.5", [tile(8.5, 8.5, 11, 11, 2.5), { solid: true }]],
+  back: [[tile(4.5, 4.5, 11, 11, 2.5), SOFT], "M19.5 9.5V17a2.5 2.5 0 0 1-2.5 2.5H9.5"],
+  grip: [["M9 6h.01", DOT], ["M15 6h.01", DOT], ["M9 12h.01", DOT], ["M15 12h.01", DOT], ["M9 18h.01", DOT], ["M15 18h.01", DOT]],
+  select: [["M6.1 4.7l12 5.6a.7.7 0 0 1-.1 1.3l-4.7 1.5-2 4.6a.7.7 0 0 1-1.3-.1L5.2 5.6a.7.7 0 0 1 .9-.9z", SOFT]],
   hand: ["M8 12.5V6.5a1.5 1.5 0 0 1 3 0V11", "M11 10.5V5a1.5 1.5 0 0 1 3 0v5.5", "M14 10.5V7a1.5 1.5 0 0 1 3 0v7a6 6 0 0 1-6 6h-.6a5.4 5.4 0 0 1-4.5-2.4L4.6 14.3a1.5 1.5 0 0 1 2.4-1.8L8 14"],
-  draw: ["M3.5 17.5c2.5-7 4.6-10 6.4-10 2.1 0 1.2 7 3.5 7 1.9 0 2.7-4.6 4.4-6.3.8-.8 1.7-.9 2.7-.7"],
-  eraser: ["M9 19.5h10.5", "M4.7 14.3l9.1-9.1a1.8 1.8 0 0 1 2.6 0l2.4 2.4a1.8 1.8 0 0 1 0 2.6L10.6 18.4a3.5 3.5 0 0 1-2.5 1.1H8a3.5 3.5 0 0 1-2.5-1L4.7 17a1.9 1.9 0 0 1 0-2.7z", "M9 10l5 5"],
-  rect: ["M4.5 6.5h15v11h-15z"],
-  ellipse: ["M20 12c0 3.6-3.6 6.5-8 6.5S4 15.6 4 12s3.6-6.5 8-6.5 8 2.9 8 6.5z"],
-  diamond: ["M12 3.5l8.5 8.5-8.5 8.5L3.5 12z"],
+  draw: [["M15.7 3.7l3.6 3.6-9.2 9.2-4.4.8.8-4.4z", SOFT], ["M4.5 20.5h15", { ink: true, w: 2.6 }]],
+  eraser: ["M10 19.5h9.5", ["M4.7 14.3l9.1-9.1a1.8 1.8 0 0 1 2.6 0l2.4 2.4a1.8 1.8 0 0 1 0 2.6L10.6 18.4a3.5 3.5 0 0 1-2.5 1.1H8a3.5 3.5 0 0 1-2.5-1L4.7 17a1.9 1.9 0 0 1 0-2.7z", SOFT], "M9 10l5 5"],
+  rect: [tile(4, 6, 16, 12, 2)],
+  ellipse: ["M20.5 12c0 3.6-3.8 6.5-8.5 6.5S3.5 15.6 3.5 12 7.3 5.5 12 5.5s8.5 2.9 8.5 6.5z"],
+  diamond: ["M13 4.2l6.8 6.8a1.4 1.4 0 0 1 0 2L13 19.8a1.4 1.4 0 0 1-2 0L4.2 13a1.4 1.4 0 0 1 0-2L11 4.2a1.4 1.4 0 0 1 2 0z"],
   line: ["M5 19 19 5"],
   arrow: ["M5 19 19 5", "M10.5 5H19v8.5"],
-  shape: ["M4 10.5h8.5V19H4z", "M20 8.5a4 4 0 1 1-8 0a4 4 0 1 1 8 0"],
+  shape: [[tile(3.5, 10, 9.5, 9.5, 2), SOFT], "M9.8 7a5 5 0 1 1 6.2 7.3"],
+  sizeS: [["M4 12h16", { w: 1.5 }]],
+  sizeM: [["M4 12h16", { w: 3 }]],
+  sizeL: [["M5 12h14", { w: 5.5 }]],
+  sizeXl: [["M6.5 12h11", { w: 9 }]],
+  fillNone: [tile(5, 5, 14, 14, 3.5)],
+  fillSemi: [[tile(5, 5, 14, 14, 3.5), SOFT]],
+  fillSolid: [[tile(5, 5, 14, 14, 3.5), { solid: true }]],
+  dashSolid: [["M3 12h18", { w: 2 }]],
+  dashDashed: [["M3 12h18", { w: 2, dash: "3.5 3.75" }]],
+  dashDotted: [["M3.5 12h17.5", { w: 2.4, dash: "0 4.2" }]],
 };
 
-function icon(name, size = 16) {
+function icon(name, size = 18) {
   const svg = document.createElementNS(SVG_NS, "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
   svg.setAttribute("width", String(size));
   svg.setAttribute("height", String(size));
   svg.setAttribute("fill", "none");
   svg.setAttribute("stroke", "currentColor");
-  svg.setAttribute("stroke-width", name === "grip" ? "3" : "1.6");
+  svg.setAttribute("stroke-width", "1.6");
   svg.setAttribute("stroke-linecap", "round");
   svg.setAttribute("stroke-linejoin", "round");
   svg.setAttribute("aria-hidden", "true");
   svg.setAttribute("focusable", "false");
   svg.setAttribute("class", `cv-ico cv-ico-${name}`);
-  for (const d of ICONS[name] || []) {
+  for (const part of ICONS[name] || []) {
+    const [d, opts] = Array.isArray(part) ? part : [part, {}];
     const path = document.createElementNS(SVG_NS, "path");
     path.setAttribute("d", d);
+    if (opts.soft || opts.solid) path.setAttribute("fill", "currentColor");
+    if (opts.soft) path.setAttribute("fill-opacity", "0.2");
+    if (opts.w) path.setAttribute("stroke-width", String(opts.w));
+    if (opts.dash) path.setAttribute("stroke-dasharray", opts.dash);
+    if (opts.ink) path.setAttribute("class", "cv-ico-ink");
     svg.append(path);
   }
   return svg;
@@ -709,6 +742,10 @@ export async function mount(el, ctx) {
     filter: "",
     renamingId: null,
     inspectorOpen: true,
+    railOpen: true,
+    compact: false,
+    widePanels: null,
+    openGroups: new Set(),
     space: false,
     gesture: null,
     disposed: false,
@@ -740,106 +777,121 @@ export async function mount(el, ctx) {
     onclick: () => { flushSave(true); },
   }, "Pronto");
 
-  const undoBtn = h("button", {
-    type: "button", class: "cv-btn cv-icon", title: "Desfazer (Ctrl+Z)",
-    "aria-label": "Desfazer", onclick: () => undo(),
-  }, icon("undo"));
-  const redoBtn = h("button", {
-    type: "button", class: "cv-btn cv-icon", title: "Refazer (Ctrl+Shift+Z)",
-    "aria-label": "Refazer", onclick: () => redo(),
-  }, icon("redo"));
-  const zoomOutBtn = h("button", {
-    type: "button", class: "cv-btn cv-icon", title: "Diminuir zoom (Ctrl+-)",
-    "aria-label": "Diminuir zoom", onclick: () => zoomBy(1 / 1.2),
-  }, icon("minus", 14));
-  const zoomInBtn = h("button", {
-    type: "button", class: "cv-btn cv-icon", title: "Aumentar zoom (Ctrl+=)",
-    "aria-label": "Aumentar zoom", onclick: () => zoomBy(1.2),
-  }, icon("plus", 14));
-  const fitBtn = h("button", {
-    type: "button", class: "cv-btn cv-icon", title: "Ajustar o conteúdo à tela",
-    "aria-label": "Ajustar canvas", onclick: () => fitView(),
-  }, icon("fit"));
-  const inspectorBtn = h("button", {
-    type: "button", class: "cv-btn cv-insp-toggle", title: "Mostrar ou esconder o inspetor",
-    "aria-label": "Alternar inspetor", "aria-pressed": "true",
-    onclick: () => toggleInspector(),
-  }, icon("panel"), h("span", { class: "cv-btn-label" }, "Inspetor"));
-
-  function addButton(type, label) {
-    const button = h("button", {
+  // Botao so com icone: nome no aria-label, nome + atalho na dica (data-tip).
+  function iconButton(glyph, label, keys, onclick, extra = {}) {
+    return h("button", {
       type: "button",
-      class: "cv-btn cv-tool",
-      title: `Adicionar ${label}`,
-      "aria-label": `Adicionar ${label}`,
-      "data-type": type,
-      onclick: () => addElement(type),
-    }, icon(type), h("span", { class: "cv-btn-label" }, label));
+      ...extra,
+      class: `cv-btn cv-icon${extra.class ? ` ${extra.class}` : ""}`,
+      "aria-label": label,
+      "data-tip": keys ? `${label}  ·  ${keys}` : label,
+      onclick,
+    }, icon(glyph));
+  }
+
+  const undoBtn = iconButton("undo", "Desfazer", "Ctrl+Z", () => undo());
+  const redoBtn = iconButton("redo", "Refazer", "Ctrl+Shift+Z", () => redo());
+  const zoomOutBtn = iconButton("minus", "Diminuir zoom", "Ctrl+-", () => zoomBy(1 / 1.2));
+  const zoomInBtn = iconButton("plus", "Aumentar zoom", "Ctrl+=", () => zoomBy(1.2));
+  const fitBtn = iconButton("fit", "Ajustar à tela", "", () => fitView());
+  const railBtn = iconButton("rail", "Lista de canvases", "", () => toggleRail(),
+    { class: "cv-toggle cv-tip-start", "aria-expanded": "true" });
+  const inspectorBtn = iconButton("adjust", "Inspetor", "", () => toggleInspector(),
+    { class: "cv-toggle cv-insp-toggle cv-tip-end", "aria-expanded": "true" });
+
+  function addButton(type) {
+    const { label, color } = TYPE_META[type];
+    const button = iconButton(type, `Adicionar ${label.toLowerCase()}`, { note: "N", text: "T" }[type], () => {
+      closePops();
+      addElement(type);
+    }, { class: "cv-tool", "data-type": type });
+    button.append(h("span", { class: "cv-btn-label", "aria-hidden": "true" }, label));
+    button.style.setProperty("--cv-mini", color);
     addBtns.set(type, button);
     return button;
   }
 
   function toolButton([id, label, key, glyph]) {
-    const button = h("button", {
-      type: "button",
-      class: "cv-btn cv-icon cv-pick",
-      title: `${label} (${toolDigit(id)} ou ${key})`,
-      "aria-label": label,
+    const button = iconButton(glyph, label, `${toolDigit(id)} ou ${key}`, () => {
+      closePops();
+      setTool(id);
+    }, {
+      class: "cv-pick",
       "aria-keyshortcuts": `${toolDigit(id)} ${key}`,
       "aria-pressed": id === state.tool ? "true" : "false",
       "data-tool": id,
-      onclick: () => setTool(id),
-    }, icon(glyph), h("span", { class: "cv-pick-key", "aria-hidden": "true" }, key));
+    });
+    button.append(h("span", { class: "cv-btn-label", "aria-hidden": "true" }, label));
     toolBtns.set(id, button);
     return button;
   }
 
-  const toolTray = h("div", { class: "cv-tgroup cv-tool-tray", role: "group", "aria-label": "Ferramentas de desenho" },
-    ...TOOLS.slice(0, 2).map(toolButton),
-    h("span", { class: "cv-tray-sep", "aria-hidden": "true" }),
-    ...TOOLS.slice(2, 4).map(toolButton),
-    h("span", { class: "cv-tray-sep", "aria-hidden": "true" }),
-    ...TOOLS.slice(4).map(toolButton));
+  // Grupo do dock que vira um botao + popover quando falta largura (no CSS).
+  function dockGroup(name, label, glyph, buttons) {
+    const trigger = iconButton(glyph, label, "", () => {
+      const open = !wrap.classList.contains("is-open");
+      closePops();
+      wrap.classList.toggle("is-open", open);
+      trigger.setAttribute("aria-expanded", open ? "true" : "false");
+    }, { class: "cv-more", "aria-expanded": "false" });
+    const wrap = h("div", { class: `cv-dock-group cv-dock-${name}` },
+      trigger,
+      h("div", { class: "cv-dock-items", role: "group", "aria-label": label }, ...buttons));
+    return { wrap, trigger };
+  }
+
+  const shapesGroup = dockGroup("shapes", "Formas", "shape", TOOLS.slice(4).map(toolButton));
+  const addGroup = dockGroup("add", "Adicionar elemento", "plus", ["note", "text", "kanban", "sheet", "frame"].map(addButton));
+  const dockSep = () => h("span", { class: "cv-dock-sep", "aria-hidden": "true" });
+
+  function closePops() {
+    let closed = false;
+    for (const { wrap, trigger } of [shapesGroup, addGroup]) {
+      if (!wrap.classList.contains("is-open")) continue;
+      if (wrap.contains(document.activeElement)) trigger.focus();
+      wrap.classList.remove("is-open");
+      trigger.setAttribute("aria-expanded", "false");
+      closed = true;
+    }
+    return closed;
+  }
+
+  const dock = h("div", { class: "cv-dock cv-glass", role: "toolbar", "aria-label": "Ferramentas do canvas" },
+    h("div", { class: "cv-dock-items", role: "group", "aria-label": "Navegar" }, ...TOOLS.slice(0, 2).map(toolButton)),
+    dockSep(),
+    h("div", { class: "cv-dock-items", role: "group", "aria-label": "Desenhar" }, ...TOOLS.slice(2, 4).map(toolButton)),
+    dockSep(),
+    shapesGroup.wrap,
+    dockSep(),
+    addGroup.wrap);
+  const dockSlot = h("div", { class: "cv-dock-slot" }, dock);
 
   const toolbar = h("div", { class: "cv-toolbar", role: "toolbar", "aria-label": "Barra do canvas" },
-    h("div", { class: "cv-tgroup cv-ident" },
-      h("span", { class: "cv-mark", "aria-hidden": "true" }, icon("mark", 18)),
-      titleLabel),
-    h("div", { class: "cv-tgroup cv-add-group", role: "group", "aria-label": "Adicionar elemento" },
-      addButton("note", "Nota"),
-      addButton("text", "Texto"),
-      addButton("kanban", "Kanban"),
-      addButton("sheet", "Planilha"),
-      addButton("frame", "Bloco")),
-    toolTray,
+    h("div", { class: "cv-tgroup cv-glass cv-ident" }, railBtn, titleLabel, statusBtn),
     h("span", { class: "cv-spacer" }),
-    h("div", { class: "cv-tgroup cv-seg", role: "group", "aria-label": "Histórico" }, undoBtn, redoBtn),
-    h("div", { class: "cv-tgroup cv-seg cv-zoom", role: "group", "aria-label": "Zoom" },
+    h("div", { class: "cv-tgroup cv-glass", role: "group", "aria-label": "Histórico" }, undoBtn, redoBtn),
+    h("div", { class: "cv-tgroup cv-glass cv-zoom", role: "group", "aria-label": "Zoom" },
       zoomOutBtn, zoomLabel, zoomInBtn, fitBtn),
-    statusBtn,
-    inspectorBtn);
+    h("div", { class: "cv-tgroup cv-glass" }, inspectorBtn));
 
   const railCount = h("span", { class: "cv-rail-count" });
   const filterInput = h("input", {
     type: "search",
     class: "cv-filter",
-    placeholder: "Filtrar por título",
+    placeholder: "Buscar por título",
     "aria-label": "Filtrar canvases por título",
     autocomplete: "off",
     oninput: (e) => { state.filter = e.target.value; renderRailList(); },
   });
-  const newBtn = h("button", {
-    type: "button",
-    class: "cv-btn cv-new",
-    onclick: () => createCanvas(),
-  }, icon("plus", 14), h("span", null, "Novo canvas"));
+  const newBtn = iconButton("plus", "Novo canvas", "", () => createCanvas(), { class: "cv-new cv-tip-end" });
   const railList = h("div", { class: "cv-rail-list", role: "list", "aria-label": "Canvases" });
   const rail = h("aside", { class: "cv-rail", "aria-label": "Canvases" },
     h("div", { class: "cv-rail-head" },
-      h("span", { class: "cv-rail-title" }, "Canvases"),
-      railCount),
-    newBtn,
-    filterInput,
+      h("h2", { class: "cv-rail-title" }, "Canvases"),
+      railCount,
+      h("span", { class: "cv-spacer" }),
+      newBtn),
+    h("div", { class: "cv-search" }, icon("search", 15), filterInput),
     railList);
 
   const world = h("div", { class: "cv-world" });
@@ -847,11 +899,107 @@ export async function mount(el, ctx) {
   const stage = h("div", {
     class: "cv-stage cv-tool-select", tabindex: "0", "aria-label": "Palco do canvas",
   }, world, overlay);
-  const inspector = h("aside", { class: "cv-inspector", "aria-label": "Inspetor" });
-  const body = h("div", { class: "cv-body" }, rail, stage, inspector);
-  const shell = h("div", { class: "cv-shell" }, toolbar, body);
+  const inspectorHead = h("div", { class: "cv-insp-head" });
+  const inspectorBody = h("div", { class: "cv-insp-body" });
+  const inspector = h("aside", { class: "cv-inspector cv-glass", "aria-label": "Inspetor" }, inspectorHead, inspectorBody);
+  // Barra, dock e inspetor sao irmaos do palco, nao filhos: fora dos proprios
+  // limites eles nao interceptam nenhum evento de ponteiro do canvas.
+  const area = h("div", { class: "cv-area" }, stage, toolbar, inspector, dockSlot);
+  const shell = h("div", { class: "cv-shell" }, rail, area);
+  shell.style.setProperty("--cv-inset-top", `${INSET_TOP}px`);
 
   fill(el, shell);
+
+  // --- paineis e menu -------------------------------------------------------
+
+  function syncPanels() {
+    shell.classList.toggle("cv-compact", state.compact);
+    shell.classList.toggle("cv-rail-closed", !state.railOpen);
+    shell.classList.toggle("cv-inspector-closed", !state.inspectorOpen);
+    railBtn.setAttribute("aria-expanded", state.railOpen ? "true" : "false");
+    inspectorBtn.setAttribute("aria-expanded", state.inspectorOpen ? "true" : "false");
+  }
+
+  function toggleRail(open = !state.railOpen) {
+    state.railOpen = open;
+    if (open && state.compact && state.inspectorOpen) toggleInspector();
+    syncPanels();
+  }
+
+  // Ao estreitar, os paineis fecham para devolver o palco; ao alargar, voltam
+  // ao estado em que estavam.
+  function onShellResize() {
+    const width = shell.clientWidth;
+    if (!width) return;
+    closePops();
+    const compact = width < COMPACT_W;
+    if (compact === state.compact) return;
+    state.compact = compact;
+    if (compact) {
+      state.widePanels = { rail: state.railOpen, inspector: state.inspectorOpen };
+      state.railOpen = false;
+      state.inspectorOpen = false;
+    } else if (state.widePanels) {
+      state.railOpen = state.widePanels.rail;
+      state.inspectorOpen = state.widePanels.inspector;
+    }
+    closeMenu();
+    renderInspector();
+  }
+
+  let menu = null;
+
+  function closeMenu(refocus = false) {
+    if (!menu) return;
+    const { node, anchorFor } = menu;
+    menu = null;
+    node.remove();
+    const anchor = anchorFor();
+    if (!anchor) return;
+    anchor.setAttribute("aria-expanded", "false");
+    if (refocus) anchor.focus();
+  }
+
+  // items: [icone, rotulo, acao, perigoso]. anchorFor devolve o botao atual (a
+  // lista pode ter sido redesenhada enquanto o menu estava aberto).
+  function openMenu(x, y, anchorFor, label, items) {
+    closeMenu();
+    const buttons = items.map(([glyph, text, action, danger]) => h("button", {
+      type: "button", role: "menuitem", tabindex: "-1", class: `cv-menu-item${danger ? " danger" : ""}`,
+      onclick: () => { closeMenu(true); action(); },
+    }, icon(glyph, 16), h("span", null, text)));
+    const node = h("div", { class: "cv-menu", role: "menu", "aria-label": label }, ...buttons);
+    node.addEventListener("keydown", (e) => {
+      const at = buttons.indexOf(document.activeElement);
+      const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: -1 }[e.key];
+      if (to !== undefined) {
+        e.preventDefault();
+        buttons[(to + buttons.length) % buttons.length].focus();
+      } else if (e.key === "Escape" || e.key === "Tab") {
+        e.preventDefault();
+        closeMenu(true);
+      }
+      // Com o menu aberto, so Ctrl+S continua chegando aos atalhos do canvas.
+      if (!(e.ctrlKey || e.metaKey)) e.stopPropagation();
+    });
+    shell.append(node);
+    const rect = shell.getBoundingClientRect();
+    node.style.left = `${clamp(x - rect.left, 8, Math.max(8, rect.width - node.offsetWidth - 8))}px`;
+    node.style.top = `${clamp(y - rect.top, 8, Math.max(8, rect.height - node.offsetHeight - 8))}px`;
+    menu = { node, anchorFor };
+    const anchor = anchorFor();
+    if (anchor) anchor.setAttribute("aria-expanded", "true");
+    buttons[0].focus({ preventScroll: true });
+  }
+
+  function openCanvasMenu(canvas, x, y) {
+    const row = () => [...railList.children].find((item) => item.dataset.id === canvas.id);
+    openMenu(x, y, () => row() && row().querySelector(".cv-rail-more"), `Ações de ${canvas.title || "canvas"}`, [
+      ["pencil", "Renomear", () => startRename(canvas.id)],
+      ["copy", "Duplicar", () => duplicateCanvas(canvas.id)],
+      ["trash", "Excluir…", () => confirmDeleteCanvas(canvas.id), true],
+    ]);
+  }
 
   // --- status/toast --------------------------------------------------------
 
@@ -1083,14 +1231,16 @@ export async function mount(el, ctx) {
       return;
     }
     const view = state.doc.view;
-    world.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`;
+    world.style.transform = `translate(${view.x}px, ${view.y + INSET_TOP}px) scale(${view.zoom})`;
+    // Contorno e alca de selecao dividem por --cv-zoom para manter o tamanho na tela.
+    world.style.setProperty("--cv-zoom", String(view.zoom));
     stage.classList.toggle("cv-grid-on", !!view.grid);
-    // A grade (menor a cada SNAP_SIZE, maior a cada 5) e desenhada no CSS;
-    // aqui so passam a escala e a origem do mundo.
+    // Os pontos da grade (um a cada SNAP_SIZE) sao desenhados no CSS; aqui so
+    // passam a escala e a origem do mundo.
     stage.style.setProperty("--cv-cell", `${SNAP_SIZE * view.zoom}px`);
     stage.style.setProperty("--cv-ox", `${view.x}px`);
-    stage.style.setProperty("--cv-oy", `${view.y}px`);
-    // Abaixo de 60% a grade menor vira ruido: fica so a maior.
+    stage.style.setProperty("--cv-oy", `${view.y + INSET_TOP}px`);
+    // Abaixo de 60% os pontos viram ruido: fica um a cada 5.
     stage.classList.toggle("cv-grid-coarse", view.zoom < 0.6);
     zoomLabel.textContent = `${Math.round(view.zoom * 100)}%`;
     zoomOutBtn.disabled = !state.doc || view.zoom <= MIN_ZOOM + 0.001;
@@ -1102,7 +1252,7 @@ export async function mount(el, ctx) {
     const view = state.doc.view;
     const rect = stage.getBoundingClientRect();
     const sx = clientX - rect.left;
-    const sy = clientY - rect.top;
+    const sy = clientY - rect.top - INSET_TOP;
     const next = clamp(view.zoom * factor, MIN_ZOOM, MAX_ZOOM);
     if (Math.abs(next - view.zoom) < 0.0001) return;
     const wx = (sx - view.x) / view.zoom;
@@ -1117,7 +1267,19 @@ export async function mount(el, ctx) {
   function zoomBy(factor) {
     if (!state.doc) return;
     const rect = stage.getBoundingClientRect();
-    zoomAt(rect.left + rect.width / 2, rect.top + rect.height / 2, factor);
+    const free = freeArea();
+    zoomAt(rect.left + free.w / 2, rect.top + INSET_TOP + free.h / 2, factor);
+  }
+
+  // Parte do palco que barra, dock e inspetor deixam livre, a partir da origem
+  // do mundo. Centrar e ajustar usam esta area, nao o palco inteiro.
+  function freeArea() {
+    const width = stage.clientWidth;
+    const side = inspector.offsetWidth ? inspector.offsetWidth + 16 : 0;
+    return {
+      w: width - side >= 360 ? width - side : width,
+      h: Math.max(160, stage.clientHeight - INSET_TOP - INSET_BOTTOM),
+    };
   }
 
   function fitView() {
@@ -1144,9 +1306,10 @@ export async function mount(el, ctx) {
     }
     const width = Math.max(1, maxX - minX);
     const height = Math.max(1, maxY - minY);
-    const pad = 48;
-    const cw = Math.max(200, stage.clientWidth);
-    const ch = Math.max(160, stage.clientHeight);
+    const pad = 32;
+    const free = freeArea();
+    const cw = Math.max(200, free.w);
+    const ch = free.h;
     const zoom = clamp(Math.min((cw - pad * 2) / width, (ch - pad * 2) / height), MIN_ZOOM, MAX_ZOOM);
     view.zoom = zoom;
     view.x = clamp((cw - width * zoom) / 2 - minX * zoom, -COORD_LIMIT, COORD_LIMIT);
@@ -1192,7 +1355,7 @@ export async function mount(el, ctx) {
       fill(railList, h("div", { class: "cv-rail-note" }, "Nenhum canvas com esse título."));
       return;
     }
-    const rows = items.map((canvas, index) => {
+    const rows = items.map((canvas) => {
       const current = state.current && state.current.id === canvas.id;
       const item = h("div", {
         class: `cv-rail-item${current ? " on" : ""}`,
@@ -1234,32 +1397,34 @@ export async function mount(el, ctx) {
           type: "button",
           class: "cv-rail-open",
           title: canvas.title || "Sem título",
-          onclick: () => openCanvas(canvas.id),
+          "aria-current": current ? "true" : null,
+          onclick: () => {
+            if (state.compact) toggleRail(false);
+            openCanvas(canvas.id);
+          },
         },
           h("span", { class: "cv-rail-name" }, canvas.title || "Sem título"),
           h("span", { class: "cv-rail-meta" },
-            `atualizado ${relAgo(canvas.updated_at)} · ${Number(canvas.element_count) || 0} ${(Number(canvas.element_count) || 0) === 1 ? "elemento" : "elementos"}`),
+            `${relAgo(canvas.updated_at)} · ${Number(canvas.element_count) || 0} ${(Number(canvas.element_count) || 0) === 1 ? "elemento" : "elementos"}`),
           canvas.preview ? h("span", { class: "cv-rail-preview" }, canvas.preview) : null);
-        const actions = h("div", { class: "cv-rail-actions" },
-          h("button", {
-            type: "button", class: "cv-rail-act", title: "Renomear canvas",
-            "aria-label": `Renomear ${canvas.title || "canvas"}`,
-            onclick: (e) => { e.stopPropagation(); startRename(canvas.id); },
-          }, icon("pencil", 14)),
-          h("button", {
-            type: "button", class: "cv-rail-act", title: "Duplicar canvas",
-            "aria-label": `Duplicar ${canvas.title || "canvas"}`,
-            onclick: (e) => { e.stopPropagation(); duplicateCanvas(canvas.id); },
-          }, icon("copy", 14)),
-          h("button", {
-            type: "button", class: "cv-rail-act danger", title: "Excluir canvas",
-            "aria-label": `Excluir ${canvas.title || "canvas"}`,
-            onclick: (e) => { e.stopPropagation(); confirmDeleteCanvas(canvas.id); },
-          }, icon("trash", 14)));
-        item.append(
-          h("span", { class: "cv-rail-idx", "aria-hidden": "true" }, String(index + 1).padStart(2, "0")),
-          open,
-          actions);
+        const more = h("button", {
+          type: "button", class: "cv-btn cv-icon cv-rail-more", title: "Mais ações",
+          "aria-label": `Ações de ${canvas.title || "canvas"}`,
+          "aria-haspopup": "menu", "aria-expanded": "false",
+          onclick: () => {
+            if (more.getAttribute("aria-expanded") === "true") {
+              closeMenu();
+              return;
+            }
+            const rect = more.getBoundingClientRect();
+            openCanvasMenu(canvas, rect.left, rect.bottom + 4);
+          },
+        }, icon("more", 16));
+        item.addEventListener("contextmenu", (e) => {
+          e.preventDefault();
+          openCanvasMenu(canvas, e.clientX, e.clientY);
+        });
+        item.append(open, more);
       }
       return item;
     });
@@ -1303,6 +1468,8 @@ export async function mount(el, ctx) {
   // --- estados do palco ----------------------------------------------------
 
   function renderStageOverlay() {
+    // Sem nenhum canvas, ferramentas e inspetor nao tem o que fazer: saem de cena.
+    shell.classList.toggle("cv-no-canvas", !state.current && !state.docLoading && !state.listLoading);
     const worldVisible = !!state.doc && !state.docLoading && !state.docError && !state.listError;
     world.hidden = !worldVisible;
     overlay.className = "cv-stage-overlay";
@@ -1339,14 +1506,12 @@ export async function mount(el, ctx) {
       return;
     }
     if (!state.current) {
-      fill(overlay, h("div", { class: "cv-overlay-card cv-titleblock" },
-        h("div", { class: "cv-tb-row" },
-          h("span", { class: "cv-tb-key" }, "Folha"),
-          h("span", { class: "cv-tb-val" }, "00 / 00")),
+      fill(overlay, h("div", { class: "cv-empty" },
+        h("span", { class: "cv-empty-art", "aria-hidden": "true" },
+          h("i", { class: "cv-art-sheet" }), h("i", { class: "cv-art-board" }), h("i", { class: "cv-art-note" })),
         h("h2", null, "Nenhum canvas ainda"),
-        h("p", { class: "cv-muted" }, "Um canvas é uma folha livre para notas, kanban e planilhas. Fica salvo só nesta máquina."),
-        h("button", { type: "button", class: "cv-btn cv-primary", onclick: () => createCanvas() },
-          icon("plus", 14), h("span", null, "Novo canvas"))));
+        h("p", null, "Um canvas é um espaço livre para notas, kanban, planilhas e desenhos. Fica salvo só nesta máquina."),
+        h("button", { type: "button", class: "cv-btn cv-primary", onclick: () => createCanvas() }, "Novo canvas")));
       overlay.hidden = false;
       return;
     }
@@ -1358,20 +1523,21 @@ export async function mount(el, ctx) {
     }
     if (!state.doc.elements.length) {
       overlay.className = "cv-stage-overlay cv-hint";
-      const quick = (type, label) => h("button", {
-        type: "button", class: "cv-btn cv-quick", onclick: () => addElement(type),
-      }, icon(type), h("span", null, label));
-      fill(overlay, h("div", { class: "cv-empty-hint" },
-        h("span", { class: "cv-origin", "aria-hidden": "true" }, icon("mark", 28)),
-        h("strong", null, "Folha em branco"),
-        h("span", null, "Comece por um elemento; ele aparece no centro da tela."),
-        h("div", { class: "cv-quick-row" },
-          quick("note", "Nota"),
-          quick("kanban", "Kanban"),
-          quick("sheet", "Planilha")),
-        h("span", { class: "cv-empty-keys" },
-          h("kbd", null, "P"), " desenha · ", h("kbd", null, "R"), " retângulo · ",
-          h("kbd", null, "Espaço"), " + arrastar move · ", h("kbd", null, "Ctrl"), " + roda dá zoom")));
+      const quick = (type) => {
+        const button = h("button", {
+          type: "button", class: "cv-quick", onclick: () => addElement(type),
+        }, icon(type, 30), h("span", null, typeLabel(type)));
+        button.style.setProperty("--cv-mini", TYPE_META[type].color);
+        return button;
+      };
+      fill(overlay, h("div", { class: "cv-empty" },
+        h("h2", null, "Comece por qualquer lugar"),
+        h("p", null, "Escolha um elemento ou desenhe direto no canvas."),
+        h("div", { class: "cv-quick-row" }, ...["note", "text", "kanban", "sheet"].map(quick)),
+        h("div", { class: "cv-empty-keys" },
+          h("span", null, h("kbd", null, "P"), " caneta"),
+          h("span", null, h("kbd", null, "Espaço"), " + arrastar move"),
+          h("span", null, h("kbd", null, "Ctrl"), " + roda dá zoom"))));
       overlay.hidden = false;
       return;
     }
@@ -1440,6 +1606,8 @@ export async function mount(el, ctx) {
     });
     applyGeometry(node, element);
     applyColor(node, element);
+    // Sem titulo, o cabecalho so aparece no hover ou na selecao.
+    node.classList.toggle("cv-untitled", !element.title);
     node.addEventListener("pointerdown", (e) => onElementPointerDown(e, element));
     node.addEventListener("dblclick", (e) => {
       if (e.button !== 0 || isActionTarget(e.target) || isDrawn(element)) return;
@@ -1458,8 +1626,9 @@ export async function mount(el, ctx) {
     }, element.title || typeLabel(element.type));
     state.titleNodes.set(element.id, title);
     return h("div", { class: "cv-el-head" },
-      h("span", { class: "cv-el-glyph", "aria-hidden": "true" }, icon(element.type, 13)),
+      h("span", { class: "cv-el-glyph", "aria-hidden": "true" }, icon(element.type, 16)),
       title,
+      element.locked ? h("span", { class: "cv-el-lock", title: "Bloqueado" }, icon("lock", 14)) : null,
       kindText ? h("span", { class: "cv-el-kind" }, kindText) : null);
   }
 
@@ -1628,7 +1797,7 @@ export async function mount(el, ctx) {
       scheduleSave();
     });
     wireElementField(text, element);
-    node.append(head(element, (element.data.size || "body").toUpperCase()), text);
+    node.append(head(element), text);
     return node;
   }
 
@@ -1638,7 +1807,8 @@ export async function mount(el, ctx) {
       class: `cv-el-title${element.title ? "" : " is-placeholder"}`,
     }, element.title || "Bloco");
     state.titleNodes.set(element.id, title);
-    node.append(h("div", { class: "cv-frame-head" }, title));
+    node.append(h("div", { class: "cv-frame-head" }, title,
+      element.locked ? h("span", { class: "cv-el-lock", title: "Bloqueado" }, icon("lock", 14)) : null));
     return node;
   }
 
@@ -1746,7 +1916,7 @@ export async function mount(el, ctx) {
         type: "button", class: "cv-kb-x", title: "Excluir coluna",
         "aria-label": `Excluir coluna ${column.title || ""}`,
         onclick: (e) => { e.stopPropagation(); deleteColumn(element, column); },
-      }, icon("close", 12));
+      }, icon("close", 14));
       const colHead = h("div", { class: "cv-kb-colhead" },
         titleInput,
         h("span", { class: "cv-kb-count", "aria-label": `${column.cards.length} cards` }, String(column.cards.length)),
@@ -1775,7 +1945,7 @@ export async function mount(el, ctx) {
           type: "button", class: "cv-kb-carddel", title: "Excluir card",
           "aria-label": "Excluir card",
           onclick: (e) => { e.stopPropagation(); deleteCard(element, column, card); },
-        }, icon("close", 11));
+        }, icon("close", 14));
         cardNode.append(grip, text, removeCard);
         cardNode.addEventListener("pointerdown", (e) => onCardPointerDown(e, element, column, card, cardNode));
         cardsBox.append(cardNode);
@@ -1785,7 +1955,7 @@ export async function mount(el, ctx) {
         "aria-label": `Adicionar card na coluna ${column.title || ""}`,
         disabled: column.cards.length >= MAX_KANBAN_CARDS,
         onclick: (e) => { e.stopPropagation(); addCard(element, column); },
-      }, icon("plus", 12), h("span", null, "card"));
+      }, icon("plus", 14), h("span", null, "Card"));
       colNode.append(colHead, cardsBox, addCardBtn);
       colsBox.append(colNode);
     }
@@ -1795,10 +1965,10 @@ export async function mount(el, ctx) {
       "aria-label": "Adicionar coluna",
       disabled: columns.length >= MAX_KANBAN_COLS,
       onclick: (e) => { e.stopPropagation(); addColumn(element); },
-    }, icon("plus", 12), h("span", null, "coluna"));
+    }, icon("plus", 14), h("span", null, "Coluna"));
     colsBox.append(addCol);
 
-    node.append(head(element, `${columns.length} col.`), colsBox);
+    node.append(head(element), colsBox);
     return node;
   }
 
@@ -1901,24 +2071,23 @@ export async function mount(el, ctx) {
     }
 
     const tools = h("div", { class: "cv-sh-tools" });
-    const mkTool = (sign, label, title, onClick) => h("button", {
+    const mkTool = (sign, title, onClick) => h("button", {
       type: "button", class: "cv-btn cv-mini", title, "aria-label": title,
       onclick: (e) => { e.stopPropagation(); onClick(); },
-    }, icon(sign, 11), label ? h("span", null, label) : null);
+    }, icon(sign, 14));
     tools.append(
       h("span", { class: "cv-sh-group" },
         h("span", { class: "cv-sh-glabel" }, "Linha"),
-        mkTool("plus", "", "Adicionar linha", () => addSheetRow(element, 1)),
-        mkTool("minus", "", "Remover linha", () => addSheetRow(element, -1))),
+        mkTool("plus", "Adicionar linha", () => addSheetRow(element, 1)),
+        mkTool("minus", "Remover linha", () => addSheetRow(element, -1))),
       h("span", { class: "cv-sh-group" },
         h("span", { class: "cv-sh-glabel" }, "Coluna"),
-        mkTool("plus", "", "Adicionar coluna", () => addSheetCol(element, 1)),
-        mkTool("minus", "", "Remover coluna", () => addSheetCol(element, -1))),
-      h("span", { class: "cv-sh-sep" }, `${cols} × ${rows}`));
+        mkTool("plus", "Adicionar coluna", () => addSheetCol(element, 1)),
+        mkTool("minus", "Remover coluna", () => addSheetCol(element, -1))));
     tools.addEventListener("pointerdown", (e) => onInnerPointerDown(e, element));
     wrap.addEventListener("pointerdown", (e) => onInnerPointerDown(e, element));
 
-    node.append(head(element, `${cols}×${rows}`), wrap, tools);
+    node.append(head(element, `${cols} × ${rows}`), wrap, tools);
     return node;
   }
 
@@ -2028,6 +2197,7 @@ export async function mount(el, ctx) {
       title.textContent = element.title || typeLabel(element.type);
       title.classList.toggle("is-placeholder", !element.title);
     }
+    node.classList.toggle("cv-untitled", !element.title);
     node.setAttribute("aria-label", `${typeLabel(element.type)}${element.title ? `: ${element.title}` : ""}${element.locked ? " (bloqueado)" : ""}`);
   }
 
@@ -2076,7 +2246,7 @@ export async function mount(el, ctx) {
         input.value = String(next);
       }
     });
-    return h("label", { class: "cv-field" }, h("span", null, label), input);
+    return h("label", { class: "cv-field cv-num-field" }, h("span", null, label), input);
   }
 
   function commitColor(element, hex) {
@@ -2190,64 +2360,154 @@ export async function mount(el, ctx) {
 
   function toggleInspector() {
     state.inspectorOpen = !state.inspectorOpen;
-    shell.classList.toggle("cv-inspector-closed", !state.inspectorOpen);
-    inspector.hidden = !state.inspectorOpen;
-    inspectorBtn.setAttribute("aria-pressed", state.inspectorOpen ? "true" : "false");
+    if (state.inspectorOpen && state.compact) state.railOpen = false;
     renderInspector();
+  }
+
+  // --- pecas do inspetor ---------------------------------------------------
+
+  function inspGroup(label, ...rows) {
+    return h("section", { class: "cv-insp-section" },
+      label ? h("h3", { class: "cv-insp-label" }, label) : null,
+      h("div", { class: "cv-group" }, ...rows));
+  }
+
+  function valueRow(label, value) {
+    return h("div", { class: "cv-insp-line" }, h("span", null, label), h("strong", null, String(value)));
+  }
+
+  function switchRow(label, key, on, onToggle) {
+    return h("button", {
+      type: "button", class: "cv-switch-row", role: "switch", "aria-checked": on ? "true" : "false",
+      "data-focus": key, onclick: () => onToggle(!on),
+    }, h("span", null, label), h("i", { class: "cv-switch", "aria-hidden": "true" }));
+  }
+
+  function actionRow(glyph, label, keys, onclick, danger = false) {
+    return h("button", {
+      type: "button", class: `cv-action${danger ? " danger" : ""}`, "data-focus": `act:${glyph}`, onclick,
+    }, icon(glyph, 17), h("span", null, label), keys ? h("kbd", { "aria-hidden": "true" }, keys) : null);
+  }
+
+  // Grupo que abre e fecha; fica lembrado enquanto a pagina estiver aberta.
+  function disclosure(key, label, detail, build) {
+    const open = state.openGroups.has(key);
+    return h("section", { class: "cv-insp-section" },
+      h("div", { class: "cv-group" },
+        h("button", {
+          type: "button", class: "cv-disclosure", "aria-expanded": open ? "true" : "false",
+          "data-focus": `open:${key}`,
+          onclick: () => {
+            if (open) state.openGroups.delete(key);
+            else state.openGroups.add(key);
+            renderInspector();
+          },
+        }, h("span", null, label), detail ? h("strong", null, detail) : null, icon("chevron", 14)),
+        ...(open ? build() : [])));
+  }
+
+  // Escolha exclusiva (segmentos e cores): radiogroup com setas e um so ponto de Tab.
+  function choiceGroup(className, label, key, items, current, onPick) {
+    const index = items.findIndex((item) => item.id === current);
+    const group = h("div", { class: className, role: "radiogroup", "aria-label": label },
+      ...items.map((item, i) => {
+        const button = h("button", {
+          type: "button",
+          class: item.class,
+          role: "radio",
+          title: item.name,
+          "aria-label": item.name,
+          "aria-checked": i === index ? "true" : "false",
+          tabindex: i === Math.max(0, index) ? "0" : "-1",
+          "data-focus": `${key}:${item.id}`,
+          onclick: () => onPick(item.id),
+        }, item.content);
+        if (item.swatch) button.style.setProperty("--cv-swatch", item.swatch);
+        return button;
+      }));
+    group.addEventListener("keydown", (e) => {
+      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+      if (!step) return;
+      e.preventDefault();
+      e.stopPropagation(); // senao as setas tambem moveriam a selecao
+      const from = [...group.children].indexOf(document.activeElement);
+      const next = items[(from + step + items.length) % items.length];
+      onPick(next.id);
+      focusInspector(`${key}:${next.id}`);
+    });
+    return group;
+  }
+
+  function segmented(label, key, options, current, onPick) {
+    return h("div", { class: "cv-control" },
+      h("span", { class: "cv-control-label" }, label),
+      choiceGroup("cv-seg-pick", label, key, options.map(([id, name, glyph]) => ({
+        id, name, class: "cv-seg-opt", content: glyph ? icon(glyph, 20) : name,
+      })), current, onPick));
+  }
+
+  function swatchPicker(colors, current, onPick) {
+    return choiceGroup("cv-swatches", "Cor", "color", colors.map((color) => ({
+      id: color.hex, name: color.name, class: "cv-swatch", swatch: inkColor(color.hex),
+    })), String(current).toLowerCase(), onPick);
+  }
+
+  function focusInspector(key) {
+    const target = [...inspector.querySelectorAll("[data-focus]")].find((node) => node.dataset.focus === key);
+    if (target) target.focus({ preventScroll: true });
   }
 
   function renderInspector() {
     inspector.hidden = !state.inspectorOpen;
-    shell.classList.toggle("cv-inspector-closed", !state.inspectorOpen);
+    syncPanels();
     if (!state.inspectorOpen) {
-      fill(inspector);
+      fill(inspectorHead);
+      fill(inspectorBody);
       return;
     }
-    const headEl = h("div", { class: "cv-insp-head" },
-      h("h2", null, "Inspetor"),
+    // Quem navega por teclado nao perde o foco quando o painel e redesenhado.
+    const active = document.activeElement;
+    const focusKey = inspector.contains(active) && active.matches(":focus-visible") ? active.dataset.focus : null;
+    const [glyph, title, keys, parts] = inspectorContent();
+    fill(inspectorHead,
+      glyph ? icon(glyph, 18) : null,
+      h("h2", null, title),
+      keys ? h("kbd", null, keys) : null,
       h("span", { class: "cv-spacer" }),
       h("button", {
-        type: "button", class: "cv-btn cv-mini", title: "Fechar inspetor",
+        type: "button", class: "cv-btn cv-icon cv-insp-close", title: "Fechar inspetor",
         "aria-label": "Fechar inspetor", onclick: () => toggleInspector(),
-      }, icon("close", 14)));
+      }, icon("close", 16)));
+    fill(inspectorBody, ...parts);
+    if (focusKey) focusInspector(focusKey);
+  }
+
+  // [icone, titulo, atalho, secoes] conforme a selecao e a ferramenta.
+  function inspectorContent() {
     if (!state.doc || !state.current) {
-      fill(inspector, headEl, h("p", { class: "cv-empty-insp" }, "Abra ou crie um canvas para começar."));
-      return;
+      return [null, "Canvas", "", [h("p", { class: "cv-empty-insp" }, "Abra ou crie um canvas para começar.")]];
     }
     const items = selectedElements();
     if (!items.length) {
-      const parts = [headEl];
-      if (isDrawTool(state.tool)) {
-        const meta = TOOLS.find(([id]) => id === state.tool);
-        parts.push(h("div", { class: "cv-insp-section" },
-          h("div", { class: "cv-insp-label" }, "Ferramenta"),
-          h("div", { class: "cv-type-pill" }, icon(meta[3], 13), h("span", null, meta[1]),
-            h("kbd", null, `${toolDigit(meta[0])} / ${meta[2]}`))));
-        parts.push(...stylePanel([]));
-      }
-      fill(inspector, ...parts, ...canvasSettings());
-      return;
+      if (!isDrawTool(state.tool)) return [null, "Canvas", "", canvasSettings()];
+      const [id, label, key, glyph] = TOOLS.find(([tid]) => tid === state.tool);
+      return [glyph, label, `${toolDigit(id)} ou ${key}`, [...stylePanel([]), ...canvasSettings()]];
+    }
+    if (items.length > 1) {
+      return [null, `${items.length} elementos`, "", [
+        ...(items.every(isDrawn) ? stylePanel(items) : []),
+        multiSummary(items),
+        arrangeGroup(),
+      ]];
     }
     const primary = primaryElement();
-    const parts = [headEl];
-    if (items.length > 1) {
-      parts.push(multiSummary(items));
-      if (items.every(isDrawn)) parts.push(...stylePanel(items));
-      parts.push(h("div", { class: "cv-insp-section" },
-        h("div", { class: "cv-insp-actions" },
-          h("button", { type: "button", class: "cv-btn", onclick: () => commitOrder(true) }, "Trazer para frente"),
-          h("button", { type: "button", class: "cv-btn", onclick: () => commitOrder(false) }, "Enviar para trás"),
-          h("button", { type: "button", class: "cv-btn", onclick: () => duplicateSelection() }, "Duplicar"),
-          h("button", { type: "button", class: "cv-btn danger", onclick: () => deleteSelection() }, "Excluir"))));
-    } else {
-      const label = primary.type === "shape" ? SHAPE_LABELS[primary.data.kind] || typeLabel(primary.type) : typeLabel(primary.type);
-      const glyph = primary.type === "shape" ? primary.data.kind : primary.type;
-      parts.push(h("div", { class: "cv-insp-section" },
-        h("div", { class: "cv-insp-label" }, "Elemento"),
-        h("div", { class: "cv-type-pill" }, icon(glyph, 13), h("span", null, label))));
-      parts.push(...(isDrawn(primary) ? drawnSettings(primary) : elementSettings(primary)));
-    }
-    fill(inspector, ...parts);
+    const shape = primary.type === "shape";
+    return [
+      shape ? primary.data.kind : primary.type,
+      shape ? SHAPE_LABELS[primary.data.kind] || typeLabel(primary.type) : typeLabel(primary.type),
+      "",
+      isDrawn(primary) ? drawnSettings(primary) : elementSettings(primary),
+    ];
   }
 
   function selectionBounds(items) {
@@ -2269,18 +2529,11 @@ export async function mount(el, ctx) {
     for (const item of items) counts[item.type] = (counts[item.type] || 0) + 1;
     const box = selectionBounds(items);
     const locked = items.filter((item) => item.locked).length;
-    return h("div", { class: "cv-insp-section" },
-      h("div", { class: "cv-insp-label" }, "Seleção múltipla"),
-      h("div", { class: "cv-insp-line" }, h("span", null, "Elementos"), h("strong", null, String(items.length))),
-      ...TYPE_ORDER.filter((type) => counts[type]).map((type) => h("div", { class: "cv-insp-line cv-insp-sub" },
-        h("span", null, typeLabel(type)),
-        h("strong", null, String(counts[type])))),
-      h("div", { class: "cv-insp-line" }, h("span", null, "Área"),
-        h("strong", null, `${Math.round(box.maxX - box.minX)} × ${Math.round(box.maxY - box.minY)}`)),
-      h("div", { class: "cv-insp-line" }, h("span", null, "Origem"),
-        h("strong", null, `${Math.round(box.minX)}, ${Math.round(box.minY)}`)),
-      locked ? h("div", { class: "cv-insp-line" }, h("span", null, "Bloqueados"), h("strong", null, String(locked))) : null,
-      h("p", { class: "cv-empty-insp" }, "Shift+clique alterna; arraste no vazio para selecionar por área. Ctrl+C copia, Ctrl+D duplica."));
+    return inspGroup("Seleção",
+      ...TYPE_ORDER.filter((type) => counts[type]).map((type) => valueRow(typeLabel(type), counts[type])),
+      valueRow("Área", `${Math.round(box.maxX - box.minX)} × ${Math.round(box.maxY - box.minY)}`),
+      valueRow("Origem", `${Math.round(box.minX)}, ${Math.round(box.minY)}`),
+      locked ? valueRow("Bloqueados", locked) : null);
   }
 
   // Estilo de desenho: sem alvos edita o estilo da ferramenta; com alvos aplica
@@ -2288,6 +2541,7 @@ export async function mount(el, ctx) {
   function applyStyle(targets, key, value, history = true) {
     state.style = { ...state.style, [key]: value };
     saveStyle(state.style);
+    syncToolInk();
     if (!targets.length) return;
     if (history) pushHistory();
     for (const element of targets) {
@@ -2300,6 +2554,11 @@ export async function mount(el, ctx) {
     scheduleSave();
   }
 
+  // O risco sob o icone da caneta mostra a cor com que ela vai desenhar.
+  function syncToolInk() {
+    shell.style.setProperty("--cv-tool-ink", inkColor(state.style.color));
+  }
+
   function stylePanel(targets) {
     const ref = targets.length ? (targets.find((item) => item.id === state.primary) || targets[targets.length - 1]) : null;
     const current = ref
@@ -2307,30 +2566,7 @@ export async function mount(el, ctx) {
       : state.style;
     const showFill = targets.length ? targets.some(isClosedShape) : ["rect", "ellipse", "diamond"].includes(state.tool);
 
-    const segmented = (label, key, options) => h("div", { class: "cv-field cv-style-field" },
-      h("span", null, label),
-      h("div", { class: "cv-seg-pick", role: "group", "aria-label": label },
-        ...options.map(([id, text, title]) => h("button", {
-          type: "button",
-          class: "cv-seg-opt",
-          title: title || text,
-          "aria-pressed": current[key] === id ? "true" : "false",
-          onclick: () => { applyStyle(targets, key, id); renderInspector(); },
-        }, text))));
-
-    const swatches = h("div", { class: "cv-swatches" },
-      ...[INK_SWATCH, ...COLORS].map((color) => {
-        const swatch = h("button", {
-          type: "button",
-          class: `cv-swatch${color.hex === INK ? " cv-swatch-ink" : ""}`,
-          title: color.name,
-          "aria-label": `Cor ${color.name}`,
-          "aria-pressed": String(current.color).toLowerCase() === color.hex ? "true" : "false",
-          onclick: () => { applyStyle(targets, "color", color.hex); renderInspector(); },
-        });
-        swatch.style.setProperty("--cv-swatch", inkColor(color.hex));
-        return swatch;
-      }));
+    const pick = (key) => (id) => { applyStyle(targets, key, id); renderInspector(); };
 
     const opacityValue = h("strong", null, `${Math.round(current.opacity * 100)}%`);
     const opacity = h("input", {
@@ -2338,8 +2574,11 @@ export async function mount(el, ctx) {
       value: String(Math.round(current.opacity * 100)),
       "aria-label": "Opacidade",
     });
+    const paintTrack = () => opacity.style.setProperty("--cv-fill", `${((Number(opacity.value) - 10) / 90) * 100}%`);
+    paintTrack();
     let started = false;
     opacity.addEventListener("input", () => {
+      paintTrack();
       const value = round2(clamp(Number(opacity.value) / 100, 0.1, 1));
       opacityValue.textContent = `${Math.round(value * 100)}%`;
       applyStyle(targets, "opacity", value, !started);
@@ -2348,56 +2587,44 @@ export async function mount(el, ctx) {
     opacity.addEventListener("change", () => { started = false; });
 
     return [
-      h("div", { class: "cv-insp-section cv-style" },
-        h("div", { class: "cv-insp-label" }, "Estilo"),
-        swatches,
-        segmented("Espessura", "size", SIZE_OPTIONS),
-        showFill ? segmented("Preenchimento", "fill", FILL_OPTIONS) : null,
-        segmented("Traço", "dash", DASH_OPTIONS),
-        h("label", { class: "cv-field cv-style-field" },
-          h("span", { class: "cv-range-head" }, "Opacidade", opacityValue),
-          opacity)),
+      inspGroup("Estilo",
+        swatchPicker([INK_SWATCH, ...COLORS], current.color, pick("color")),
+        segmented("Espessura", "size", SIZE_OPTIONS, current.size, pick("size")),
+        segmented("Traço", "dash", DASH_OPTIONS, current.dash, pick("dash")),
+        showFill ? segmented("Fundo", "fill", FILL_OPTIONS, current.fill, pick("fill")) : null,
+        h("label", { class: "cv-control cv-range-row" },
+          h("span", { class: "cv-control-label" }, "Opacidade"), opacity, opacityValue)),
     ];
+  }
+
+  function arrangeGroup(...first) {
+    return inspGroup("Organizar",
+      ...first,
+      actionRow("front", "Trazer para frente", "", () => commitOrder(true)),
+      actionRow("back", "Enviar para trás", "", () => commitOrder(false)),
+      actionRow("copy", "Duplicar", "Ctrl+D", () => duplicateSelection()),
+      actionRow("trash", "Excluir", "Delete", () => deleteSelection(), true));
   }
 
   function lockAndActions(element) {
-    return h("div", { class: "cv-insp-section" },
-      h("label", { class: "cv-check" },
-        h("input", {
-          type: "checkbox",
-          checked: element.locked,
-          onchange: (e) => commitLock(element, e.target.checked),
-        }),
-        h("span", null, "Bloqueado")),
-      h("div", { class: "cv-insp-actions" },
-        h("button", { type: "button", class: "cv-btn", onclick: () => commitOrder(true) }, "Trazer para frente"),
-        h("button", { type: "button", class: "cv-btn", onclick: () => commitOrder(false) }, "Enviar para trás"),
-        h("button", { type: "button", class: "cv-btn", onclick: () => duplicateSelection() }, "Duplicar"),
-        h("button", { type: "button", class: "cv-btn danger", onclick: () => deleteSelection() }, "Excluir")));
+    return arrangeGroup(switchRow("Bloqueado", "lock", element.locked, (on) => commitLock(element, on)));
+  }
+
+  function geometryGroup(element, limits) {
+    const size = (field) => ({ ...limits[field], onCommit: (n) => Math.round(setGeometry(element, field, n)) });
+    return inspGroup("Posição e tamanho",
+      h("div", { class: "cv-row2" },
+        numericField("X", element.x, { onCommit: (n) => setGeometry(element, "x", n) }),
+        numericField("Y", element.y, { onCommit: (n) => setGeometry(element, "y", n) })),
+      h("div", { class: "cv-row2" },
+        numericField("Largura", Math.round(element.w), size("w")),
+        numericField("Altura", Math.round(element.h), size("h"))),
+      element.type === "draw" ? valueRow("Pontos", element.data.points.length) : null);
   }
 
   function drawnSettings(element) {
-    const extra = element.type === "draw"
-      ? h("div", { class: "cv-insp-line" }, h("span", null, "Pontos"), h("strong", null, String(element.data.points.length)))
-      : null;
-    return [
-      h("div", { class: "cv-insp-section" },
-        h("div", { class: "cv-row2" },
-          numericField("X", element.x, { onCommit: (n) => setGeometry(element, "x", n) }),
-          numericField("Y", element.y, { onCommit: (n) => setGeometry(element, "y", n) })),
-        h("div", { class: "cv-row2" },
-          numericField("Largura", Math.round(element.w), {
-            min: 1, max: DRAWN_MAX,
-            onCommit: (n) => Math.round(setGeometry(element, "w", n)),
-          }),
-          numericField("Altura", Math.round(element.h), {
-            min: 1, max: DRAWN_MAX,
-            onCommit: (n) => Math.round(setGeometry(element, "h", n)),
-          })),
-        extra),
-      ...stylePanel([element]),
-      lockAndActions(element),
-    ];
+    const limit = { min: 1, max: DRAWN_MAX };
+    return [...stylePanel([element]), geometryGroup(element, { w: limit, h: limit }), lockAndActions(element)];
   }
 
   function canvasSettings() {
@@ -2422,37 +2649,17 @@ export async function mount(el, ctx) {
       else titleInput.value = state.current.title;
     });
 
-    const gridCheck = h("input", {
-      type: "checkbox", checked: view.grid,
-      onchange: (e) => setViewFlag("grid", e.target.checked),
-    });
-    const snapCheck = h("input", {
-      type: "checkbox", checked: view.snap,
-      onchange: (e) => setViewFlag("snap", e.target.checked),
-    });
-
+    const total = doc.elements.length;
     return [
-      h("div", { class: "cv-insp-section" },
-        h("div", { class: "cv-insp-label" }, "Canvas"),
-        h("label", { class: "cv-field" },
-          h("span", null, "Título"),
-          titleInput),
-        h("label", { class: "cv-check" }, gridCheck, h("span", null, "Grade")),
-        h("label", { class: "cv-check" }, snapCheck, h("span", null, "Snap ao grid (20px)")),
-        h("div", { class: "cv-insp-line" }, h("span", null, "Zoom"), h("strong", null, `${Math.round(view.zoom * 100)}%`))),
-      h("div", { class: "cv-insp-section" },
-        h("div", { class: "cv-insp-label" }, "Estatísticas"),
-        h("div", { class: "cv-insp-line" }, h("span", null, "Total"), h("strong", null, String(doc.elements.length))),
-        ...TYPE_ORDER.map((type) => h("div", { class: "cv-insp-line" },
-          h("span", null, typeLabel(type)),
-          h("strong", null, String(counts[type] || 0))))),
-      h("div", { class: "cv-insp-section" },
-        h("div", { class: "cv-insp-label" }, "Atalhos"),
-        h("dl", { class: "cv-keys" },
-          ...SHORTCUTS.flatMap(([key, label]) => [
-            h("dt", null, h("kbd", null, key)),
-            h("dd", null, label),
-          ]))),
+      inspGroup(isDrawTool(state.tool) ? "Canvas" : null,
+        h("label", { class: "cv-field" }, h("span", null, "Título"), titleInput),
+        switchRow("Mostrar grade", "grid", view.grid, (on) => setViewFlag("grid", on)),
+        switchRow("Alinhar à grade", "snap", view.snap, (on) => setViewFlag("snap", on))),
+      disclosure("stats", "Elementos", String(total), () => (total
+        ? TYPE_ORDER.filter((type) => counts[type]).map((type) => valueRow(typeLabel(type), counts[type]))
+        : [h("p", { class: "cv-empty-insp" }, "Nada no canvas ainda.")])),
+      disclosure("keys", "Atalhos de teclado", "", () => [h("dl", { class: "cv-keys" },
+        ...SHORTCUTS.map(([key, label]) => h("div", null, h("dt", null, h("kbd", null, key)), h("dd", null, label))))]),
     ];
   }
 
@@ -2476,59 +2683,20 @@ export async function mount(el, ctx) {
       scheduleSave();
     });
 
-    const parts = [
-      h("div", { class: "cv-insp-section" },
+    return [
+      inspGroup(null,
         h("label", { class: "cv-field" }, h("span", null, "Título"), titleInput),
-        h("div", { class: "cv-row2" },
-          numericField("X", element.x, { onCommit: (n) => setGeometry(element, "x", n) }),
-          numericField("Y", element.y, { onCommit: (n) => setGeometry(element, "y", n) })),
-        h("div", { class: "cv-row2" },
-          numericField("Largura", element.w, {
-            min: MIN_W, max: MAX_W,
-            onCommit: (n) => setGeometry(element, "w", n),
-          }),
-          numericField("Altura", element.h, {
-            min: MIN_H, max: MAX_H,
-            onCommit: (n) => setGeometry(element, "h", n),
-          }))),
-      h("div", { class: "cv-insp-section" },
-        h("div", { class: "cv-insp-label" }, "Cor"),
-        h("div", { class: "cv-swatches" },
-          ...COLORS.map((color) => {
-            const swatch = h("button", {
-              type: "button",
-              class: "cv-swatch",
-              title: color.name,
-              "aria-label": `Cor ${color.name}`,
-              "aria-pressed": element.color.toLowerCase() === color.hex ? "true" : "false",
-              onclick: () => commitColor(element, color.hex),
-            });
-            swatch.style.setProperty("--cv-swatch", color.hex);
-            return swatch;
-          }))),
-      lockAndActions(element),
-    ];
-
-    if (element.type === "text") {
-      const select = h("select", {
-        class: "cv-select",
-        "aria-label": "Tamanho do texto",
-        onchange: (e) => {
+        swatchPicker(COLORS, element.color, (hex) => commitColor(element, hex)),
+        element.type === "text" ? segmented("Estilo", "text", TEXT_SIZES, element.data.size || "body", (size) => {
+          if (size === element.data.size) return;
           pushHistory();
-          element.data.size = e.target.value;
+          element.data.size = size;
           renderDoc();
           scheduleSave();
-        },
-      },
-        h("option", { value: "h1" }, "Título 1"),
-        h("option", { value: "h2" }, "Título 2"),
-        h("option", { value: "body" }, "Corpo"));
-      select.value = element.data.size || "body";
-      parts.push(h("div", { class: "cv-insp-section" },
-        h("div", { class: "cv-insp-label" }, "Texto"),
-        h("label", { class: "cv-field" }, h("span", null, "Tamanho"), select)));
-    }
-    return parts;
+        }) : null),
+      geometryGroup(element, { w: { min: MIN_W, max: MAX_W }, h: { min: MIN_H, max: MAX_H } }),
+      lockAndActions(element),
+    ];
   }
 
   function updateChrome() {
@@ -2559,10 +2727,9 @@ export async function mount(el, ctx) {
     if (!meta || isDrawn({ type })) return null;
     pushHistory();
     const view = state.doc.view;
-    const cw = Math.max(320, stage.clientWidth);
-    const ch = Math.max(240, stage.clientHeight);
-    const centerX = options.at ? options.at.x : (cw / 2 - view.x) / view.zoom;
-    const centerY = options.at ? options.at.y : (ch / 2 - view.y) / view.zoom;
+    const free = freeArea();
+    const centerX = options.at ? options.at.x : (free.w / 2 - view.x) / view.zoom;
+    const centerY = options.at ? options.at.y : (free.h / 2 - view.y) / view.zoom;
     const maxZ = state.doc.elements.reduce((max, element) => Math.max(max, element.z), 0);
     const minZ = state.doc.elements.reduce((min, element) => Math.min(min, element.z), 100000);
     const z = type === "frame"
@@ -2611,6 +2778,11 @@ export async function mount(el, ctx) {
     state.tool = tool;
     for (const [id, button] of toolBtns) button.setAttribute("aria-pressed", id === tool ? "true" : "false");
     for (const [id] of TOOLS) stage.classList.toggle(`cv-tool-${id}`, id === tool);
+    // Com as formas recolhidas num botao, ele mostra a forma em uso.
+    const shape = SHAPE_KINDS.includes(tool);
+    shapesGroup.trigger.classList.toggle("is-on", shape);
+    shapesGroup.trigger.setAttribute("aria-label", shape ? `Formas: ${SHAPE_LABELS[tool]}` : "Formas");
+    shapesGroup.trigger.querySelector("svg").replaceWith(icon(shape ? tool : "shape"));
     if (tool !== "select" && tool !== "hand" && state.selection.size) {
       state.selection = new Set();
       state.primary = null;
@@ -2622,7 +2794,7 @@ export async function mount(el, ctx) {
 
   function toWorld(clientX, clientY, rect = stage.getBoundingClientRect()) {
     const view = state.doc.view;
-    return { x: (clientX - rect.left - view.x) / view.zoom, y: (clientY - rect.top - view.y) / view.zoom };
+    return { x: (clientX - rect.left - view.x) / view.zoom, y: (clientY - rect.top - INSET_TOP - view.y) / view.zoom };
   }
 
   function pointerWorld() {
@@ -2678,6 +2850,8 @@ export async function mount(el, ctx) {
   }
 
   function onStageCaptureDown(e) {
+    closePops();
+    if (state.compact && state.railOpen) toggleRail(false);
     // Um clique no palco encerra qualquer selecao de texto antiga da pagina,
     // para que Ctrl+C volte a copiar elementos.
     const sel = window.getSelection ? window.getSelection() : null;
@@ -3482,6 +3656,7 @@ export async function mount(el, ctx) {
       return;
     }
     if (document.querySelector(".modal-back")) return;
+    if (key === "Escape" && closePops()) return;
     if (key === "Escape" && isEditableTarget(e.target)) {
       e.target.blur();
       return;
@@ -3843,6 +4018,14 @@ export async function mount(el, ctx) {
   document.addEventListener("cut", onCopyOrCut, { signal });
   document.addEventListener("paste", onPaste, { signal });
   stage.addEventListener("wheel", onWheel, { passive: false, signal });
+  // Barra e dock flutuam sobre o palco: a roda em cima deles move o canvas.
+  toolbar.addEventListener("wheel", onWheel, { passive: false, signal });
+  dock.addEventListener("wheel", onWheel, { passive: false, signal });
+  window.addEventListener("pointerdown", (e) => {
+    if (menu && !menu.node.contains(e.target) && !e.target.closest('.cv-rail-more[aria-expanded="true"]')) closeMenu();
+  }, { capture: true, signal });
+  const resizeWatch = new ResizeObserver(onShellResize);
+  resizeWatch.observe(shell);
   window.addEventListener("pointermove", onPointerMove, { signal });
   window.addEventListener("pointerup", onPointerUp, { signal });
   window.addEventListener("pointercancel", () => abortGesture(), { signal });
@@ -3876,9 +4059,12 @@ export async function mount(el, ctx) {
     if (toastTimer) clearTimeout(toastTimer);
     if (railTimer) clearInterval(railTimer);
     gestureCleanup();
+    resizeWatch.disconnect();
     ac.abort();
   };
 
+  syncToolInk();
+  onShellResize();
   renderRail();
   renderStageOverlay();
   renderInspector();

@@ -1,91 +1,156 @@
-/* Canvas: prancheta de desenho tecnico.
+/* Canvas: o conteudo primeiro, a interface flutua por cima.
  *
- * Direcao: folha milimetrada com regua nas bordas, elementos como papeis
- * presos na prancheta (cada um com a cor numa faixa no topo), rotulos em
- * monoespacada como num carimbo de projeto. Cantos quase retos, linhas finas,
- * tracejado para o que e provisorio (blocos, slots de "novo", separadores).
+ * Direcao (principios do HIG da Apple, com desenho proprio):
+ * - o palco ocupa tudo; barra, dock e inspetor sao placas translucidas;
+ * - hierarquia por material, espaco e peso de texto, quase sem contorno;
+ * - um unico estado "ligado": preenchimento em --accent;
+ * - raios concentricos: raio interno = raio externo - respiro.
+ * A identidade vem dos elementos em miniatura, em dois tons e na cor com que
+ * cada um nasce, e do risco sob a caneta, na cor em que ela vai desenhar.
  *
  * Tudo deriva das variaveis do nucleo (--text, --panel, --bg, --line,
- * --accent...) via color-mix, entao os temas de modules/temas continuam
- * valendo no claro e no escuro. A unica paleta propria e a cor do elemento,
- * que ja vem do documento (--cv-color) e sempre e misturada com --panel.
+ * --accent...) via color-mix, entao os temas de modules/temas valem no claro e
+ * no escuro. A unica paleta propria e a cor do elemento, que vem do documento
+ * (--cv-color) e entra sempre misturada com --panel.
+ *
+ * Seletores de campo levam .cv-shell na frente para vencer, sem !important, os
+ * estilos que o nucleo e os temas aplicam em input[type] e button.
  */
 
 /* --- tokens --------------------------------------------------------------- */
 
-.cv-shell {
-  --cv-mono: ui-monospace, "Cascadia Mono", "Cascadia Code", "SF Mono", Consolas, Menlo, monospace;
-  --cv-s1: 4px;
-  --cv-s2: 8px;
-  --cv-s3: 12px;
-  --cv-s4: 16px;
-  --cv-s5: 24px;
-  --cv-r: 3px;
-  --cv-r2: 6px;
-  --cv-paper: color-mix(in srgb, var(--panel) 45%, var(--bg));
-  --cv-wash: color-mix(in srgb, var(--text) 4%, transparent);
-  --cv-hover: color-mix(in srgb, var(--text) 7%, transparent);
-  --cv-press: color-mix(in srgb, var(--text) 12%, transparent);
-  --cv-ink-2: color-mix(in srgb, var(--text) 70%, var(--panel));
-  --cv-rule: color-mix(in srgb, var(--text) 22%, var(--line));
-  --cv-grid-minor: color-mix(in srgb, var(--text) 5%, transparent);
-  --cv-grid-major: color-mix(in srgb, var(--text) 10%, transparent);
-  --cv-lift: 0 1px 0 color-mix(in srgb, var(--text) 5%, transparent), 0 12px 24px -16px rgba(0, 0, 0, 0.55);
-  --cv-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
-  --cv-fast: 120ms;
+.cv-shell,
+.cv-ghost {
+  --cv-font: -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+
+  /* Escala tipografica: 11 legenda, 12 apoio, 13 corpo, 15 titulo, 22 destaque. */
+  --cv-t-caption: 11px;
+  --cv-t-small: 12px;
+  --cv-t-body: 13px;
+  --cv-t-title: 15px;
+  --cv-t-large: 22px;
+
+  /* Raios concentricos: shell 22 - 8 = placa 14; placa 14 - 4 = botao 10. */
+  --cv-r-shell: 22px;
+  --cv-r-plate: 14px;
+  --cv-r-control: 10px;
+  --cv-gap: 8px;
+  --cv-hit: 32px;
+
+  --cv-paper: color-mix(in srgb, var(--panel) 30%, var(--bg));
+  --cv-text-2: color-mix(in srgb, var(--text) 80%, var(--panel));
+  --cv-fill-1: color-mix(in srgb, var(--text) 5%, transparent);
+  --cv-fill-2: color-mix(in srgb, var(--text) 9%, transparent);
+  --cv-fill-3: color-mix(in srgb, var(--text) 15%, transparent);
+  --cv-hairline: color-mix(in srgb, var(--text) 11%, transparent);
+  --cv-danger: color-mix(in srgb, var(--bad) 50%, var(--text));
+  /* Aneis de selecao e foco: o acento puxado para o texto, para dar 3:1 em
+     temas de acento proximo do fundo (Discord). */
+  --cv-ring: color-mix(in srgb, var(--accent) 72%, var(--text));
+
+  /* Superficie elevada: no claro o proprio papel; no escuro, um tom acima, ja
+     que a sombra sozinha nao separa a placa do palco. */
+  --cv-raised: var(--panel);
+
+  /* Texto sobre --accent: preto ou branco conforme a luminancia do acento. */
+  --cv-on-accent: var(--panel);
+
+  --cv-shadow-1: 0 0 0 1px color-mix(in srgb, var(--text) 7%, transparent), 0 1px 2px rgba(0, 0, 0, 0.08), 0 4px 12px -4px rgba(0, 0, 0, 0.14);
+  --cv-shadow-2: 0 0 0 1px color-mix(in srgb, var(--text) 8%, transparent), 0 2px 6px rgba(0, 0, 0, 0.08), 0 14px 32px -10px rgba(0, 0, 0, 0.28);
+
+  --cv-ease: cubic-bezier(0.25, 0.8, 0.3, 1);
+  --cv-fast: 140ms;
+  font-family: var(--cv-font);
 }
 
-/* --- shell ---------------------------------------------------------------- */
+@supports (color: light-dark(red, red)) {
+  .cv-shell,
+  .cv-ghost {
+    --cv-raised: light-dark(var(--panel), color-mix(in srgb, var(--text) 9%, var(--panel)));
+    --cv-ring: light-dark(var(--accent), color-mix(in srgb, var(--accent) 72%, var(--text)));
+    --cv-danger: light-dark(color-mix(in srgb, var(--bad) 78%, var(--text)), color-mix(in srgb, var(--bad) 34%, var(--text)));
+  }
+}
+
+@supports (color: color(from red xyz-d65 x y z)) {
+  .cv-shell {
+    /* y e a luminancia: abaixo de 0.18 o branco tem 4.5:1; acima, o preto. */
+    --cv-on-accent: color(from var(--accent) xyz-d65
+      calc(0.95 * clamp(0, (0.183 - y) * 1000, 1))
+      clamp(0, (0.183 - y) * 1000, 1)
+      calc(1.089 * clamp(0, (0.183 - y) * 1000, 1)));
+  }
+}
+
+/* Placa translucida. Sem backdrop-filter, ou com transparencia reduzida, e opaca. */
+.cv-glass {
+  border-radius: var(--cv-r-plate);
+  background: var(--cv-raised);
+  box-shadow: var(--cv-shadow-2);
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .cv-glass {
+    background: color-mix(in srgb, var(--cv-raised) 82%, transparent);
+    -webkit-backdrop-filter: blur(24px) saturate(1.7);
+    backdrop-filter: blur(24px) saturate(1.7);
+  }
+}
+
+/* --- estrutura ------------------------------------------------------------ */
 
 .cv-shell {
-  --cv-rail-w: 236px;
-  --cv-insp-w: 272px;
+  --cv-rail-w: 232px;
+  --cv-insp-w: 264px;
+  position: relative;
+  display: flex;
   height: calc(100vh - 72px);
   height: calc(100dvh - 72px);
-  min-height: 420px;
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--panel);
+  min-height: 460px;
+  border-radius: var(--cv-r-shell);
+  background: var(--cv-paper);
+  box-shadow: 0 0 0 1px var(--cv-hairline);
   color: var(--text);
+  font-size: var(--cv-t-body);
+  line-height: 1.4;
   overflow: hidden;
 }
 
-.cv-body {
+.cv-shell *,
+.cv-ghost {
+  scrollbar-width: thin;
+  scrollbar-color: var(--cv-fill-3) transparent;
+}
+
+.cv-area {
+  position: relative;
   flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: var(--cv-rail-w) minmax(0, 1fr) var(--cv-insp-w);
-}
-
-.cv-shell.cv-inspector-closed .cv-body {
-  grid-template-columns: var(--cv-rail-w) minmax(0, 1fr);
-}
-
-.cv-shell.cv-inspector-closed .cv-inspector {
-  display: none;
-}
-
-.cv-muted {
-  color: var(--muted);
+  min-width: 0;
+  container: cv-area / inline-size;
 }
 
 .cv-spacer {
   flex: 1;
 }
 
-.cv-sep {
-  width: 1px;
-  height: 18px;
-  background: var(--line);
-  margin: 0 var(--cv-s1);
-  flex: none;
+.cv-muted {
+  color: var(--cv-text-2);
 }
 
 .cv-ico {
   flex: none;
   display: block;
+}
+
+.cv-shell kbd {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--cv-fill-1);
+  color: var(--cv-text-2);
+  font-family: inherit;
+  font-size: var(--cv-t-caption);
+  line-height: 1.4;
+  white-space: nowrap;
 }
 
 /* --- botoes --------------------------------------------------------------- */
@@ -95,440 +160,373 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--cv-r2);
-  background: var(--panel);
+  flex: none;
+  height: var(--cv-hit);
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--cv-r-control);
+  background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--cv-t-body);
   line-height: 1;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color var(--cv-fast) ease, border-color var(--cv-fast) ease, color var(--cv-fast) ease;
-}
-
-.cv-btn:hover:not(:disabled) {
-  border-color: var(--cv-rule);
-  background: var(--cv-hover);
-}
-
-.cv-btn:active:not(:disabled) {
-  background: var(--cv-press);
-}
-
-.cv-btn:disabled {
-  opacity: 0.38;
-  cursor: default;
-}
-
-.cv-btn.cv-primary {
-  border-color: var(--accent);
-  background: var(--accent);
-  /* --panel e o "papel" do tema: contrasta com o acento no claro e no escuro. */
-  color: var(--panel);
-  font-weight: 600;
-}
-
-.cv-btn.cv-primary:hover:not(:disabled) {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 88%, var(--text));
-}
-
-.cv-btn.cv-icon {
-  width: 28px;
-  padding: 0;
-}
-
-.cv-btn.cv-mini {
-  height: 22px;
-  padding: 0 6px;
-  gap: 4px;
-  font-size: 11px;
-}
-
-.cv-btn.danger {
-  color: var(--bad);
-}
-
-.cv-btn.danger:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--bad) 45%, var(--line));
-  background: var(--bad-soft);
-}
-
-/* --- toolbar -------------------------------------------------------------- */
-
-.cv-toolbar {
-  display: flex;
-  align-items: center;
-  gap: var(--cv-s2);
-  flex-wrap: wrap;
-  min-height: 46px;
-  padding: var(--cv-s2) var(--cv-s3);
-  background: var(--panel);
-  border-bottom: 1px solid var(--line);
-  flex: none;
-}
-
-.cv-tgroup {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  min-width: 0;
-}
-
-.cv-toolbar .cv-btn {
-  border-color: transparent;
-  background: transparent;
-}
-
-.cv-toolbar .cv-btn:hover:not(:disabled) {
-  border-color: transparent;
-  background: var(--cv-hover);
-}
-
-.cv-toolbar .cv-btn:active:not(:disabled) {
-  background: var(--cv-press);
-}
-
-.cv-ident {
-  gap: var(--cv-s2);
-  padding-right: var(--cv-s3);
-  margin-right: var(--cv-s1);
-  border-right: 1px solid var(--line);
-}
-
-.cv-mark {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border: 1px solid var(--cv-rule);
-  border-radius: var(--cv-r);
-  color: var(--accent);
-  background:
-    linear-gradient(var(--cv-grid-major), var(--cv-grid-major)) 50% 50% / 100% 1px no-repeat,
-    linear-gradient(var(--cv-grid-major), var(--cv-grid-major)) 50% 50% / 1px 100% no-repeat;
-}
-
-.cv-toolbar-title {
-  max-width: 180px;
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: -0.005em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Bandeja de ferramentas: um trilho rebaixado com os tipos de elemento. */
-.cv-add-group {
-  padding: 2px;
-  border: 1px solid var(--line);
-  border-radius: calc(var(--cv-r2) + 2px);
-  background: var(--cv-paper);
-}
-
-.cv-toolbar .cv-tool {
-  height: 26px;
-  padding: 0 9px 0 7px;
-  color: var(--cv-ink-2);
-}
-
-.cv-toolbar .cv-tool .cv-ico {
-  color: var(--muted);
-  transition: color var(--cv-fast) ease;
-}
-
-.cv-toolbar .cv-tool:hover:not(:disabled) {
-  background: var(--panel);
-  color: var(--text);
-  box-shadow: 0 0 0 1px var(--line);
-}
-
-.cv-toolbar .cv-tool:hover:not(:disabled) .cv-ico {
-  color: var(--accent);
-}
-
-/* Bandeja de desenho: mesma calha rebaixada, botoes quadrados com a tecla
-   de atalho gravada no canto, como etiqueta de gaveta. */
-.cv-tool-tray {
-  padding: 2px;
-  border: 1px solid var(--line);
-  border-radius: calc(var(--cv-r2) + 2px);
-  background: var(--cv-paper);
-}
-
-.cv-toolbar .cv-pick {
-  position: relative;
-  width: 28px;
-  height: 26px;
-  border-radius: var(--cv-r);
-  color: var(--muted);
-}
-
-.cv-toolbar .cv-pick:hover:not(:disabled) {
-  background: var(--panel);
-  color: var(--text);
-  box-shadow: 0 0 0 1px var(--line);
-}
-
-.cv-toolbar .cv-pick[aria-pressed="true"],
-.cv-toolbar .cv-pick[aria-pressed="true"]:hover:not(:disabled) {
-  background: var(--panel);
-  color: var(--accent);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 55%, var(--line)), inset 0 -2px 0 var(--accent);
-}
-
-.cv-pick-key {
-  position: absolute;
-  right: 2px;
-  bottom: 1px;
-  font-family: var(--cv-mono);
-  font-size: 7.5px;
-  line-height: 1;
-  letter-spacing: 0;
-  color: color-mix(in srgb, var(--text) 40%, transparent);
-  pointer-events: none;
-}
-
-.cv-tray-sep {
-  width: 1px;
-  height: 16px;
-  margin: 0 3px;
-  background: var(--line);
-}
-
-.cv-seg {
-  padding: 2px;
-  border: 1px solid var(--line);
-  border-radius: calc(var(--cv-r2) + 2px);
-}
-
-.cv-seg .cv-btn {
-  height: 24px;
-}
-
-.cv-seg .cv-btn.cv-icon {
-  width: 24px;
-}
-
-.cv-zoom-label {
-  min-width: 42px;
-  font-family: var(--cv-mono);
-  font-size: 11px;
-  text-align: center;
-  color: var(--cv-ink-2);
-  font-variant-numeric: tabular-nums;
-}
-
-.cv-toolbar .cv-insp-toggle[aria-pressed="true"] {
-  background: var(--cv-press);
-}
-
-/* Status de gravacao: um ponto e uma palavra, sem pilula. */
-.cv-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: 28px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--cv-r2);
-  background: transparent;
-  color: var(--muted);
-  font-family: var(--cv-mono);
-  font-size: 11px;
   white-space: nowrap;
   cursor: pointer;
   transition: background-color var(--cv-fast) ease, color var(--cv-fast) ease;
 }
 
-.cv-status::before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-  opacity: 0.7;
+.cv-btn:hover:not(:disabled) {
+  background: var(--cv-fill-2);
+}
+
+.cv-btn:active:not(:disabled) {
+  background: var(--cv-fill-3);
+}
+
+.cv-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.cv-btn.cv-icon {
+  position: relative;
+  width: var(--cv-hit);
+  padding: 0;
+}
+
+.cv-btn.cv-primary {
+  height: 36px;
+  padding: 0 18px;
+  border-radius: 18px;
+  background: var(--accent);
+  color: var(--cv-on-accent);
+  font-weight: 600;
+}
+
+.cv-btn.cv-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 90%, var(--text));
+}
+
+.cv-overlay-card .cv-btn {
+  background: var(--cv-fill-2);
+}
+
+/* Dica: nome e atalho, depois de uma pausa; imediata no foco por teclado. */
+.cv-btn[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 50%;
+  z-index: 60;
+  translate: -50% 0;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: var(--cv-raised);
+  box-shadow: var(--cv-shadow-2);
+  color: var(--text);
+  font-size: var(--cv-t-small);
+  font-weight: 400;
+  line-height: 1.2;
+  white-space: pre;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.cv-btn.cv-tip-start[data-tip]::after {
+  left: 0;
+  translate: none;
+}
+
+.cv-btn.cv-tip-end[data-tip]::after {
+  left: auto;
+  right: 0;
+  translate: none;
+}
+
+.cv-dock .cv-btn[data-tip]::after {
+  top: auto;
+  bottom: calc(100% + 12px);
+}
+
+@media (hover: hover) {
+  .cv-btn[data-tip]:hover::after {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity var(--cv-fast) ease 500ms, visibility 0s linear 500ms;
+  }
+}
+
+.cv-btn[data-tip]:focus-visible::after {
+  opacity: 1;
+  visibility: visible;
+}
+
+.cv-btn[data-tip][aria-expanded="true"].cv-more::after {
+  visibility: hidden;
+}
+
+/* --- barra superior ------------------------------------------------------- */
+
+.cv-toolbar {
+  position: absolute;
+  top: var(--cv-gap);
+  left: var(--cv-gap);
+  right: var(--cv-gap);
+  z-index: 30;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--cv-gap);
+  pointer-events: none;
+}
+
+.cv-tgroup {
+  display: flex;
+  align-items: center;
   flex: none;
+  gap: 2px;
+  padding: 4px;
+  pointer-events: auto;
+}
+
+.cv-ident {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.cv-toolbar-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 260px;
+  padding: 0 4px;
+  font-size: var(--cv-t-title);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cv-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  height: var(--cv-hit);
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--cv-r-control);
+  background: transparent;
+  color: var(--cv-text-2);
+  font: inherit;
+  font-size: var(--cv-t-small);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--cv-fast) ease;
 }
 
 .cv-status:hover {
-  background: var(--cv-hover);
-}
-
-.cv-status.is-saving::before {
-  background: var(--warn);
-  opacity: 1;
-  animation: cv-pulse 1s ease-in-out infinite;
-}
-
-.cv-status.is-saved::before {
-  background: var(--ok);
-  opacity: 1;
+  background: var(--cv-fill-2);
 }
 
 .cv-status.is-error {
-  color: var(--bad);
+  color: var(--cv-danger);
+  font-weight: 600;
 }
 
-.cv-status.is-error::before {
-  background: var(--bad);
-  opacity: 1;
+.cv-zoom-label {
+  min-width: 40px;
+  font-size: var(--cv-t-small);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
 }
 
-@keyframes cv-pulse {
-  50% { opacity: 0.3; }
+.cv-toggle[aria-expanded="true"] {
+  background: var(--cv-fill-2);
 }
 
-/* --- rail esquerdo: indice de folhas ------------------------------------ */
+/* --- dock de ferramentas -------------------------------------------------- */
+
+/* A faixa do dock nao recebe ponteiro: so a placa em si. */
+.cv-dock-slot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: var(--cv-gap);
+  z-index: 30;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.cv-dock {
+  --cv-hit: 36px;
+  --cv-r-plate: 16px;
+  --cv-r-control: 12px;
+  display: flex;
+  align-items: center;
+  padding: 4px;
+  pointer-events: auto;
+}
+
+.cv-dock-items {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.cv-dock-group {
+  position: relative;
+}
+
+.cv-dock .cv-ico {
+  width: 20px;
+  height: 20px;
+}
+
+.cv-dock-sep {
+  width: 1px;
+  height: 20px;
+  margin: 0 6px;
+  background: var(--cv-hairline);
+}
+
+.cv-dock .cv-btn-label,
+.cv-dock .cv-more {
+  display: none;
+}
+
+.cv-pick[aria-pressed="true"],
+.cv-pick[aria-pressed="true"]:hover:not(:disabled),
+.cv-more.is-on,
+.cv-more.is-on:hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--cv-on-accent);
+}
+
+.cv-ico-draw .cv-ico-ink {
+  stroke: var(--cv-tool-ink, currentColor);
+}
+
+.cv-pick[aria-pressed="true"] .cv-ico-draw .cv-ico-ink {
+  stroke: currentColor;
+}
+
+.cv-insp-head .cv-ico-draw .cv-ico-ink {
+  stroke: var(--cv-tool-ink, currentColor);
+}
+
+/* Miniaturas: cada elemento na cor com que nasce, escurecida/clareada pelo tema. */
+.cv-tool .cv-ico,
+.cv-quick .cv-ico {
+  color: color-mix(in srgb, var(--cv-mini) 62%, var(--text));
+}
+
+/* --- lista de canvases ---------------------------------------------------- */
 
 .cv-rail {
   display: flex;
   flex-direction: column;
-  gap: var(--cv-s2);
+  gap: var(--cv-gap);
+  flex: none;
+  width: var(--cv-rail-w);
   min-height: 0;
-  padding: var(--cv-s3) var(--cv-s2) var(--cv-s2);
-  background: var(--panel);
-  border-right: 1px solid var(--line);
-  overflow: hidden;
+  padding: var(--cv-gap);
+  background: color-mix(in srgb, var(--panel) 82%, var(--bg));
+  box-shadow: 1px 0 0 var(--cv-hairline);
+}
+
+.cv-rail-closed .cv-rail {
+  display: none;
 }
 
 .cv-rail-head {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
+  align-items: center;
   gap: 6px;
-  padding: 0 var(--cv-s1);
+  min-height: 40px;
+  padding: 4px 0 4px var(--cv-gap);
 }
 
-.cv-rail-title,
-.cv-insp-label,
-.cv-insp-head h2 {
-  font-family: var(--cv-mono);
-  font-size: 10px;
+.cv-rail-title {
+  margin: 0;
+  font-size: var(--cv-t-title);
   font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--muted);
+  letter-spacing: -0.01em;
 }
 
 .cv-rail-count {
-  font-family: var(--cv-mono);
-  font-size: 10px;
-  color: var(--muted);
+  font-size: var(--cv-t-body);
+  color: var(--cv-text-2);
   font-variant-numeric: tabular-nums;
 }
 
-/* "Novo canvas" e um slot tracejado: a proxima folha da pilha. */
-.cv-rail .cv-new {
-  width: 100%;
-  justify-content: flex-start;
-  height: 32px;
-  padding: 0 10px;
-  border-style: dashed;
-  border-color: var(--cv-rule);
-  background: transparent;
-  color: var(--cv-ink-2);
+.cv-search {
+  position: relative;
 }
 
-.cv-rail .cv-new:hover:not(:disabled) {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 7%, transparent);
-  color: var(--accent);
+.cv-search .cv-ico {
+  position: absolute;
+  left: 9px;
+  top: 50%;
+  translate: 0 -50%;
+  color: var(--cv-text-2);
+  pointer-events: none;
 }
 
-.cv-rail .cv-filter {
+.cv-shell .cv-rail .cv-filter,
+.cv-shell .cv-rail .cv-rail-rename {
   width: 100%;
   min-width: 0;
-  height: 28px;
-  padding: 0 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--cv-r2);
-  background: var(--cv-paper);
+  height: var(--cv-hit);
+  padding: 0 10px 0 30px;
+  border: 0;
+  border-radius: var(--cv-r-control);
+  background: var(--cv-fill-2);
   color: var(--text);
   font: inherit;
-  font-size: 12px;
-}
-
-.cv-rail .cv-filter::placeholder {
-  color: var(--muted);
-}
-
-.cv-rail .cv-filter:focus {
   outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.cv-shell .cv-rail .cv-filter::placeholder {
+  color: var(--cv-text-2);
+  opacity: 1;
 }
 
 .cv-rail-list {
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  margin: 0 calc(-1 * var(--cv-s1));
-  padding: 2px var(--cv-s1);
+  gap: 2px;
+  overflow-y: auto;
 }
 
 .cv-rail-item {
   position: relative;
-  display: grid;
-  grid-template-columns: 22px minmax(0, 1fr);
-  align-items: start;
-  padding: 7px 8px 7px 6px;
-  border-radius: var(--cv-r);
+  flex: none;
+  border-radius: var(--cv-r-control);
   transition: background-color var(--cv-fast) ease;
 }
 
 .cv-rail-item:hover {
-  background: var(--cv-wash);
+  background: var(--cv-fill-1);
 }
 
 .cv-rail-item.on {
-  background: color-mix(in srgb, var(--accent) 9%, transparent);
-}
-
-.cv-rail-item.on::before {
-  content: "";
-  position: absolute;
-  left: -4px;
-  top: 8px;
-  bottom: 8px;
-  width: 2px;
-  border-radius: 2px;
-  background: var(--accent);
-}
-
-.cv-rail-item.is-renaming {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.cv-rail-idx {
-  padding-top: 2px;
-  font-family: var(--cv-mono);
-  font-size: 10px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.cv-rail-item.on .cv-rail-idx {
-  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
 .cv-rail-open {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
+  gap: 1px;
   width: 100%;
   min-width: 0;
-  padding: 0;
+  padding: 8px 10px;
   border: 0;
-  border-radius: 2px;
+  border-radius: inherit;
   background: none;
   color: var(--text);
   font: inherit;
@@ -536,119 +534,112 @@
   cursor: pointer;
 }
 
-.cv-rail-name {
-  width: 100%;
-  font-size: 13px;
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.cv-rail-meta {
-  width: 100%;
-  font-family: var(--cv-mono);
-  font-size: 10px;
-  color: var(--muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
+.cv-rail-name,
+.cv-rail-meta,
 .cv-rail-preview {
-  width: 100%;
-  margin-top: 2px;
-  padding-left: 6px;
-  border-left: 1px solid var(--line);
-  font-size: 11.5px;
-  color: var(--cv-ink-2);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.cv-rail-actions {
-  position: absolute;
-  top: 5px;
-  right: 5px;
-  display: flex;
-  gap: 1px;
-  padding: 1px;
-  border: 1px solid var(--line);
-  border-radius: var(--cv-r2);
-  background: var(--panel);
-  box-shadow: var(--cv-lift);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--cv-fast) ease;
-}
-
-.cv-rail-item:hover .cv-rail-actions,
-.cv-rail-item:focus-within .cv-rail-actions {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.cv-rail-act {
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--cv-r);
-  background: none;
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.cv-rail-act:hover {
-  background: var(--cv-hover);
-  color: var(--text);
-}
-
-.cv-rail-act.danger:hover {
-  background: var(--bad-soft);
-  color: var(--bad);
-}
-
-.cv-rail .cv-rail-rename {
-  width: 100%;
-  min-width: 0;
-  height: 28px;
-  padding: 0 7px;
-  border: 1px solid var(--accent);
-  border-radius: var(--cv-r);
-  background: var(--cv-paper);
-  color: var(--text);
-  font: inherit;
-  font-size: 13px;
+.cv-rail-name {
   font-weight: 600;
-  outline: none;
-  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.cv-rail-item:is(:hover, :focus-within) .cv-rail-name {
+  padding-right: 30px;
+}
+
+.cv-rail-meta,
+.cv-rail-preview {
+  font-size: var(--cv-t-small);
+  color: var(--cv-text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.cv-rail-more.cv-btn {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  opacity: 0;
+}
+
+.cv-rail-item:is(:hover, :focus-within) .cv-rail-more,
+.cv-rail-more[aria-expanded="true"] {
+  opacity: 1;
+}
+
+.cv-shell .cv-rail .cv-rail-rename {
+  height: 36px;
+  padding: 0 10px;
+  font-weight: 600;
 }
 
 .cv-rail-note {
-  padding: var(--cv-s3) var(--cv-s1);
-  font-size: 12px;
-  line-height: 1.45;
-  color: var(--muted);
+  padding: var(--cv-gap) 10px;
+  color: var(--cv-text-2);
 }
 
-.cv-rail-skel {
-  padding: 6px 2px;
+/* --- menu ----------------------------------------------------------------- */
+
+.cv-menu {
+  position: absolute;
+  z-index: 70;
+  min-width: 176px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--cv-raised);
+  box-shadow: var(--cv-shadow-2);
+  animation: cv-appear var(--cv-fast) var(--cv-ease);
 }
 
-/* --- palco: folha milimetrada ------------------------------------------- */
+.cv-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cv-menu-item.danger {
+  color: var(--cv-danger);
+}
+
+.cv-shell .cv-menu-item:is(:hover, :focus) {
+  background: var(--accent);
+  color: var(--cv-on-accent);
+  outline: none;
+}
+
+/* Com o ponteiro sobre outro item, so ele fica realcado. */
+.cv-shell .cv-menu:hover .cv-menu-item:focus:not(:hover) {
+  background: var(--cv-fill-2);
+  color: var(--text);
+}
+
+@keyframes cv-appear {
+  from { opacity: 0; scale: 0.97; }
+}
+
+/* --- palco ---------------------------------------------------------------- */
 
 .cv-stage {
   --cv-cell: 20px;
   --cv-ox: 0px;
   --cv-oy: 0px;
-  --cv-ruler: 10px;
-  position: relative;
-  min-width: 0;
-  min-height: 0;
+  position: absolute;
+  inset: 0;
   overflow: hidden;
   background-color: var(--cv-paper);
   touch-action: none;
@@ -656,85 +647,34 @@
   cursor: default;
 }
 
-.cv-stage:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--accent-soft);
+.cv-stage:focus-visible::after {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  z-index: 25;
+  border: 2px solid var(--cv-ring);
+  border-radius: calc(var(--cv-r-shell) - 2px);
+  pointer-events: none;
 }
 
-/* Grade em dois pesos: fina a cada celula do snap, mais marcada a cada 5. */
+/* Um ponto discreto em cada intersecao do encaixe. */
 .cv-stage.cv-grid-on {
-  background-image:
-    linear-gradient(to right, var(--cv-grid-major) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--cv-grid-major) 1px, transparent 1px),
-    linear-gradient(to right, var(--cv-grid-minor) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--cv-grid-minor) 1px, transparent 1px);
-  background-size:
-    calc(var(--cv-cell) * 5) calc(var(--cv-cell) * 5),
-    calc(var(--cv-cell) * 5) calc(var(--cv-cell) * 5),
-    var(--cv-cell) var(--cv-cell),
-    var(--cv-cell) var(--cv-cell);
-  background-position: var(--cv-ox) var(--cv-oy);
+  --cv-step: var(--cv-cell);
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--text) 15%, transparent) 1px, transparent 1.5px);
+  background-size: var(--cv-step) var(--cv-step);
+  background-position: calc(var(--cv-ox) - var(--cv-step) / 2) calc(var(--cv-oy) - var(--cv-step) / 2);
 }
 
 .cv-stage.cv-grid-on.cv-grid-coarse {
-  --cv-grid-minor: transparent;
+  --cv-step: calc(var(--cv-cell) * 5);
 }
 
-/* Reguas no topo e na esquerda, acompanhando o pan e o zoom. */
-.cv-stage.cv-grid-on::before,
-.cv-stage.cv-grid-on::after {
-  content: "";
-  position: absolute;
-  z-index: 15;
-  pointer-events: none;
-  --cv-tick: color-mix(in srgb, var(--text) 28%, transparent);
-}
-
-.cv-stage.cv-grid-on::before {
-  left: 0;
-  right: 0;
-  top: 0;
-  height: var(--cv-ruler);
-  border-bottom: 1px solid var(--line);
-  background:
-    linear-gradient(to right, var(--cv-tick) 1px, transparent 1px) var(--cv-ox) 100% / calc(var(--cv-cell) * 5) 7px repeat-x,
-    linear-gradient(to right, var(--cv-tick) 1px, transparent 1px) var(--cv-ox) 100% / var(--cv-cell) 3px repeat-x,
-    var(--panel);
-}
-
-.cv-stage.cv-grid-on::after {
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: var(--cv-ruler);
-  border-right: 1px solid var(--line);
-  background:
-    linear-gradient(to bottom, var(--cv-tick) 1px, transparent 1px) 100% var(--cv-oy) / 7px calc(var(--cv-cell) * 5) repeat-y,
-    linear-gradient(to bottom, var(--cv-tick) 1px, transparent 1px) 100% var(--cv-oy) / 3px var(--cv-cell) repeat-y,
-    var(--panel);
-}
-
-.cv-stage.cv-grid-on.cv-grid-coarse::before {
-  background:
-    linear-gradient(to right, var(--cv-tick) 1px, transparent 1px) var(--cv-ox) 100% / calc(var(--cv-cell) * 5) 7px repeat-x,
-    var(--panel);
-}
-
-.cv-stage.cv-grid-on.cv-grid-coarse::after {
-  background:
-    linear-gradient(to bottom, var(--cv-tick) 1px, transparent 1px) 100% var(--cv-oy) / 7px calc(var(--cv-cell) * 5) repeat-y,
-    var(--panel);
-}
-
-.cv-stage.cv-tool-hand {
+.cv-stage.cv-tool-hand,
+.cv-stage.cv-space {
   cursor: grab;
 }
 
-.cv-stage.cv-tool-pen,
-.cv-stage.cv-tool-rect,
-.cv-stage.cv-tool-ellipse,
-.cv-stage.cv-tool-diamond,
-.cv-stage.cv-tool-line,
-.cv-stage.cv-tool-arrow {
+.cv-stage:is(.cv-tool-pen, .cv-tool-rect, .cv-tool-ellipse, .cv-tool-diamond, .cv-tool-line, .cv-tool-arrow) {
   cursor: crosshair;
 }
 
@@ -750,10 +690,6 @@
 
 .cv-stage.cv-drawing {
   user-select: none;
-}
-
-.cv-stage.cv-space {
-  cursor: grab;
 }
 
 .cv-stage.cv-panning {
@@ -772,6 +708,7 @@
 }
 
 .cv-world {
+  --cv-zoom: 1;
   position: absolute;
   left: 0;
   top: 0;
@@ -780,12 +717,12 @@
   transform-origin: 0 0;
 }
 
-/* Selecao por area: retangulo tracejado em coordenadas de tela. */
 .cv-marquee {
   position: absolute;
   z-index: 16;
-  border: 1px dashed var(--accent);
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  border: 1px solid var(--cv-ring);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
   pointer-events: none;
 }
 
@@ -816,7 +753,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: var(--cv-s5);
+  padding: var(--cv-inset-top) 24px 64px;
   background: var(--cv-paper);
 }
 
@@ -833,161 +770,153 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--cv-s3);
+  gap: 12px;
   max-width: min(440px, 100%);
-  padding: var(--cv-s4) var(--cv-s4) var(--cv-s4);
-  border: 1px solid var(--cv-rule);
-  border-radius: var(--cv-r);
-  background: var(--panel);
-  box-shadow: var(--cv-lift);
-}
-
-.cv-overlay-card h2 {
-  margin: 0;
-  font-size: 17px;
-  letter-spacing: -0.01em;
 }
 
 .cv-overlay-card p {
   margin: 0;
-  font-size: 13px;
-  line-height: 1.5;
 }
 
-/* Carimbo de projeto: a primeira linha e uma tabela de campo/valor. */
-.cv-titleblock {
-  padding-top: 0;
-}
-
-.cv-tb-row {
-  display: flex;
-  align-self: stretch;
-  margin: 0 calc(-1 * var(--cv-s4));
-  border-bottom: 1px solid var(--cv-rule);
-  font-family: var(--cv-mono);
-  font-size: 10px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.cv-tb-key,
-.cv-tb-val {
-  padding: 6px var(--cv-s4);
-}
-
-.cv-tb-key {
-  border-right: 1px solid var(--cv-rule);
-}
-
-.cv-tb-val {
-  margin-left: auto;
-  border-left: 1px solid var(--cv-rule);
-  font-variant-numeric: tabular-nums;
-}
-
-/* Canvas vazio: marca de origem e atalhos para os tres tipos principais. */
-.cv-empty-hint {
+.cv-empty {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  max-width: 420px;
-  padding: var(--cv-s5) 40px;
-  /* Halo do papel por tras do texto, para a grade nao competir com a leitura. */
-  background: radial-gradient(closest-side, var(--cv-paper) 72%, transparent);
-  font-size: 12.5px;
-  line-height: 1.5;
-  color: var(--muted);
+  max-width: 400px;
   text-align: center;
 }
 
-.cv-origin {
-  display: grid;
-  place-items: center;
-  width: 52px;
-  height: 52px;
-  margin-bottom: 6px;
-  border: 1px dashed var(--cv-rule);
-  border-radius: 50%;
-  background: var(--panel);
-  color: var(--accent);
+.cv-empty h2 {
+  margin: 0;
+  font-size: var(--cv-t-large);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
 }
 
-.cv-empty-hint strong {
-  font-family: var(--cv-mono);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--text);
+.cv-empty p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--cv-text-2);
+  text-wrap: balance;
+}
+
+.cv-empty .cv-primary {
+  margin-top: 16px;
+}
+
+/* Tres papeis sobrepostos: planilha, quadro e nota. */
+.cv-empty-art {
+  position: relative;
+  width: 148px;
+  height: 104px;
+  margin-bottom: 14px;
+}
+
+.cv-empty-art i {
+  position: absolute;
+  border-radius: 10px;
+  box-shadow: var(--cv-shadow-1);
+}
+
+.cv-art-sheet {
+  left: 4px;
+  top: 16px;
+  width: 72px;
+  height: 58px;
+  rotate: -7deg;
+  background:
+    linear-gradient(color-mix(in srgb, #6fcf97 45%, var(--panel)) 0 0) 0 0 / 100% 15px no-repeat,
+    repeating-linear-gradient(to bottom, transparent 0 14px, var(--cv-hairline) 14px 15px),
+    var(--panel);
+}
+
+.cv-art-board {
+  right: 2px;
+  top: 4px;
+  width: 78px;
+  height: 64px;
+  rotate: 5deg;
+  background:
+    linear-gradient(#7c93ff 0 0) 10px 12px / 16px 40px no-repeat,
+    linear-gradient(#7c93ff 0 0) 31px 12px / 16px 26px no-repeat,
+    linear-gradient(#7c93ff 0 0) 52px 12px / 16px 14px no-repeat,
+    var(--panel);
+}
+
+.cv-art-note {
+  left: 44px;
+  top: 38px;
+  width: 60px;
+  height: 60px;
+  rotate: -2deg;
+  background: color-mix(in srgb, #f2c94c 78%, var(--panel));
 }
 
 .cv-quick-row {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 6px;
-  margin: 8px 0 4px;
+  gap: 4px;
+  margin: 18px 0 14px;
   pointer-events: auto;
 }
 
 .cv-quick {
-  height: 32px;
-  padding: 0 12px 0 10px;
-  box-shadow: var(--cv-lift);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 84px;
+  padding: 14px 0 10px;
+  border: 0;
+  border-radius: var(--cv-r-plate);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  transition: background-color var(--cv-fast) ease;
 }
 
-.cv-quick .cv-ico {
-  color: var(--accent);
+.cv-quick:hover {
+  background: var(--cv-fill-2);
+}
+
+.cv-quick:active {
+  background: var(--cv-fill-3);
 }
 
 .cv-empty-keys {
-  font-size: 11px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 18px;
+  font-size: var(--cv-t-small);
+  color: var(--cv-text-2);
 }
-
-.cv-shell kbd,
-.cv-keys kbd {
-  display: inline-block;
-  padding: 1px 5px;
-  border: 1px solid var(--line);
-  border-bottom-width: 2px;
-  border-radius: var(--cv-r);
-  background: var(--panel);
-  color: var(--text);
-  font-family: var(--cv-mono);
-  font-size: 10px;
-  line-height: 1.4;
-  white-space: nowrap;
-}
-
-/* --- skeleton, toast, fantasma ------------------------------------------- */
 
 .cv-skel {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  width: min(420px, 100%);
-  padding: var(--cv-s4);
-  border: 1px solid var(--line);
-  border-radius: var(--cv-r);
-  background: var(--panel);
+  gap: 10px;
+  width: min(320px, 100%);
 }
 
 .cv-rail .cv-skel {
-  border: 0;
-  background: transparent;
+  padding: 10px;
 }
 
 .cv-skel-line {
   height: 10px;
-  border-radius: 2px;
-  background: linear-gradient(90deg, var(--cv-wash) 0%, var(--cv-hover) 50%, var(--cv-wash) 100%) 0 0 / 200% 100%;
-  animation: cv-shimmer 1.4s linear infinite;
+  border-radius: 5px;
+  background: var(--cv-fill-2);
+  animation: cv-breathe 1.6s ease-in-out infinite;
 }
 
-@keyframes cv-shimmer {
-  to { background-position: -200% 0; }
+@keyframes cv-breathe {
+  50% { opacity: 0.45; }
 }
 
 .cv-skel-line.w40 { width: 40%; }
@@ -999,20 +928,16 @@
 .cv-toast {
   position: absolute;
   left: 50%;
-  top: 20px;
+  top: calc(var(--cv-inset-top) + 4px);
   z-index: 40;
-  transform: translateX(-50%);
+  translate: -50% 0;
   max-width: calc(100% - 32px);
-  padding: 7px 12px;
-  border: 1px solid var(--cv-rule);
-  border-radius: var(--cv-r);
-  background: var(--panel);
-  color: var(--text);
-  font-family: var(--cv-mono);
-  font-size: 11px;
-  box-shadow: var(--cv-lift);
+  padding: 8px 16px;
+  border-radius: 18px;
+  background: var(--cv-raised);
+  box-shadow: var(--cv-shadow-2);
   pointer-events: none;
-  animation: cv-drop-in 160ms var(--cv-ease);
+  animation: cv-drop-in 200ms var(--cv-ease);
 }
 
 .cv-toast[hidden] {
@@ -1020,64 +945,62 @@
 }
 
 @keyframes cv-drop-in {
-  from { opacity: 0; transform: translate(-50%, -4px); }
+  from { opacity: 0; transform: translateY(-6px); }
 }
 
 .cv-ghost {
   position: fixed;
   z-index: 9999;
-  pointer-events: none;
   max-width: 240px;
-  padding: 7px 10px;
-  border: 1px solid var(--accent);
-  border-radius: var(--cv-r);
+  padding: 8px 10px;
+  border-radius: 8px;
   background: var(--panel);
+  box-shadow: 0 0 0 1px var(--cv-hairline), 0 18px 36px -10px rgba(0, 0, 0, 0.4);
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--cv-t-body);
   line-height: 1.4;
-  box-shadow: 0 14px 28px -12px rgba(0, 0, 0, 0.5);
-  opacity: 0.95;
   overflow: hidden;
-  rotate: -1.5deg;
+  pointer-events: none;
+  rotate: 1.5deg;
 }
 
-.cv-shell.cv-dragging-card {
-  cursor: grabbing;
-}
-
+.cv-shell.cv-dragging-card,
 .cv-shell.cv-dragging-card .cv-kb-card {
   cursor: grabbing;
 }
 
-/* --- elementos comuns: papeis sobre a prancheta -------------------------- */
+/* --- elementos: o que e comum --------------------------------------------- */
 
 .cv-el {
+  --cv-r-el: 14px;
   position: absolute;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--cv-r);
+  border-radius: var(--cv-r-el);
   background: var(--panel);
+  box-shadow: var(--cv-shadow-1);
   color: var(--text);
-  box-shadow: var(--cv-lift);
   user-select: none;
 }
 
-/* A cor do elemento vira uma faixa no topo, como fita de identificacao. */
-.cv-note,
-.cv-el-kanban,
-.cv-el-sheet {
-  box-shadow: inset 0 3px 0 var(--cv-color), var(--cv-lift);
-}
-
+/* Espessura dividida pelo zoom: a selecao tem o mesmo peso em qualquer escala. */
 .cv-el.cv-sel {
-  outline: 1.5px solid var(--accent);
-  outline-offset: 3px;
+  outline: calc(2px / var(--cv-zoom)) solid var(--cv-ring);
+  outline-offset: calc(2px / var(--cv-zoom));
 }
 
 .cv-el.cv-sel.cv-locked {
   outline-style: dashed;
+}
+
+.cv-el-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+  min-height: 38px;
+  padding: 0 12px;
+  cursor: grab;
 }
 
 .cv-el.cv-locked .cv-el-head,
@@ -1085,66 +1008,61 @@
   cursor: default;
 }
 
-.cv-el-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex: none;
-  min-height: 30px;
-  padding: 3px 10px 0;
-  border-bottom: 1px solid var(--line);
-  background: transparent;
-  cursor: grab;
-}
-
 .cv-el-glyph {
-  display: grid;
-  place-items: center;
   flex: none;
-  color: color-mix(in srgb, var(--cv-color) 75%, var(--text));
+  color: color-mix(in srgb, var(--cv-color) 62%, var(--text));
 }
 
 .cv-el-title {
   flex: 1;
   min-width: 0;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
+  letter-spacing: -0.005em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .cv-el-title.is-placeholder {
-  font-weight: 500;
-  color: var(--muted);
+  font-weight: 400;
+  color: var(--cv-text-2);
+}
+
+.cv-el-lock {
+  flex: none;
+  color: var(--cv-text-2);
 }
 
 .cv-el-kind {
   flex: none;
-  padding: 1px 5px;
-  border: 1px solid var(--line);
-  border-radius: 2px;
-  font-family: var(--cv-mono);
-  font-size: 9.5px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted);
+  font-size: var(--cv-t-small);
+  color: var(--cv-text-2);
   font-variant-numeric: tabular-nums;
 }
 
-/* Alca de redimensionar: um quadradinho de prancheta no canto. */
+/* Alca redonda no canto, com area de toque maior que o desenho. */
 .cv-resize {
   position: absolute;
-  right: 2px;
-  bottom: 2px;
+  right: -7px;
+  bottom: -7px;
   z-index: 5;
   display: none;
-  width: 10px;
-  height: 10px;
-  border: 1.5px solid var(--accent);
-  border-radius: 1px;
-  background: var(--panel);
+  width: 14px;
+  height: 14px;
+  border: 2.5px solid #fff;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px var(--cv-hairline), 0 1px 4px rgba(0, 0, 0, 0.35);
+  scale: calc(1 / var(--cv-zoom));
   cursor: nwse-resize;
+}
+
+.cv-resize::before {
+  content: "";
+  position: absolute;
+  inset: -10px;
+  border-radius: 50%;
 }
 
 .cv-el.cv-sel:not(.cv-locked) > .cv-resize {
@@ -1155,39 +1073,38 @@
   display: none;
 }
 
-/* --- desenho: tracos e formas -------------------------------------------- */
+/* Primeiro clique so seleciona; o campo edita no segundo (ou duplo clique). */
+.cv-el:not(.cv-sel) :is(.cv-note-text, .cv-text-input, .cv-kb-cardtext, .cv-kb-coltitle, .cv-sh-input) {
+  cursor: default;
+}
 
-/* A caixa do traco nao e um papel: sem fundo, sem borda, transparente ao
-   ponteiro. So o caminho de acerto (.cv-hit) recebe cliques. */
+/* --- tracos e formas ------------------------------------------------------ */
+
+/* A caixa do traco nao e um papel: transparente ao ponteiro. So o caminho de
+   acerto (.cv-hit) recebe cliques. */
 .cv-el.cv-drawn-el {
-  overflow: visible;
-  border: 0;
-  border-radius: 0;
+  border-radius: 4px;
   background: none;
   box-shadow: none;
   pointer-events: none;
 }
 
 .cv-el.cv-drawn-el.cv-sel {
-  outline: 1px dashed var(--accent);
-  outline-offset: 6px;
+  outline-width: calc(1.5px / var(--cv-zoom));
+  outline-offset: 8px;
 }
 
 .cv-drawn-el > .cv-resize {
-  right: -11px;
-  bottom: -11px;
+  right: -15px;
+  bottom: -15px;
   pointer-events: auto;
-}
-
-.cv-drawn,
-.cv-draft {
-  overflow: visible;
 }
 
 .cv-drawn {
   position: absolute;
   left: 0;
   top: 0;
+  overflow: visible;
   pointer-events: none;
 }
 
@@ -1212,8 +1129,7 @@
   pointer-events: none;
 }
 
-.cv-drawn .cv-ink,
-.cv-draft .cv-ink {
+.cv-ink {
   fill: none;
   stroke: var(--cv-ink, var(--text));
   stroke-linecap: round;
@@ -1221,20 +1137,17 @@
   pointer-events: none;
 }
 
-.cv-drawn .cv-ink.cv-ink-outline,
-.cv-draft .cv-ink.cv-ink-outline {
+.cv-ink.cv-ink-outline {
   fill: var(--cv-ink, var(--text));
   stroke: none;
 }
 
-.cv-drawn .cv-ink.cv-fill-semi,
-.cv-draft .cv-ink.cv-fill-semi {
+.cv-ink.cv-fill-semi {
   fill: var(--cv-ink, var(--text));
   fill-opacity: 0.16;
 }
 
-.cv-drawn .cv-ink.cv-fill-solid,
-.cv-draft .cv-ink.cv-fill-solid {
+.cv-ink.cv-fill-solid {
   fill: color-mix(in srgb, var(--cv-ink, var(--text)) 42%, var(--panel));
 }
 
@@ -1242,405 +1155,367 @@
   opacity: 0.22;
 }
 
-/* --- nota: ficha pautada ------------------------------------------------- */
+/* --- nota: papel colorido ------------------------------------------------- */
 
 .cv-note {
-  border-color: color-mix(in srgb, var(--cv-color) 38%, var(--line));
-  background: color-mix(in srgb, var(--cv-color) 14%, var(--panel));
+  --cv-r-el: 10px;
+  background: color-mix(in srgb, var(--cv-color) 34%, var(--panel));
+}
+
+.cv-note .cv-el-glyph {
+  display: none;
 }
 
 .cv-note .cv-el-head {
-  border-bottom-color: color-mix(in srgb, var(--cv-color) 55%, transparent);
+  min-height: 34px;
+  padding: 6px 14px 0;
 }
 
-/* Primeiro clique so seleciona; o campo edita no segundo (ou duplo clique). */
-.cv-el:not(.cv-sel) :is(.cv-note-text, .cv-text-input, .cv-kb-cardtext, .cv-kb-coltitle, .cv-sh-input) {
-  cursor: default;
+.cv-note.cv-untitled .cv-el-head {
+  min-height: 24px;
+  padding-top: 2px;
 }
 
-.cv-note-text {
-  --cv-lh: 22px;
+/* O cabecalho sem titulo ocupa o mesmo lugar, mas so aparece quando interessa. */
+.cv-untitled:is(.cv-note, .cv-text) .cv-el-title,
+.cv-text .cv-el-glyph {
+  opacity: 0;
+  transition: opacity var(--cv-fast) ease;
+}
+
+.cv-note.cv-untitled .cv-el-title {
+  font-size: var(--cv-t-caption);
+}
+
+.cv-untitled:is(.cv-note, .cv-text):is(:hover, .cv-sel, :focus-within) .cv-el-title,
+.cv-text:is(:hover, .cv-sel, :focus-within) .cv-el-glyph {
+  opacity: 1;
+}
+
+.cv-note .cv-el-title.is-placeholder,
+.cv-note .cv-el-lock {
+  color: color-mix(in srgb, var(--text) 82%, var(--cv-color));
+}
+
+.cv-shell .cv-note-text,
+.cv-shell .cv-text-input {
   flex: 1;
   min-height: 0;
   width: 100%;
-  padding: 4px 12px 12px;
   border: 0;
-  background-color: transparent;
-  background-image: repeating-linear-gradient(
-    to bottom,
-    transparent 0 calc(var(--cv-lh) - 1px),
-    color-mix(in srgb, var(--cv-color) 24%, transparent) calc(var(--cv-lh) - 1px) var(--cv-lh)
-  );
-  background-position: 0 4px;
-  background-attachment: local;
+  background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 13.5px;
-  line-height: var(--cv-lh);
   resize: none;
   outline: none;
   user-select: text;
+}
+
+.cv-shell .cv-note-text {
+  padding: 2px 14px 14px;
+  border-radius: 0 0 var(--cv-r-el) var(--cv-r-el);
+  font-size: 14px;
+  line-height: 1.5;
 }
 
 .cv-note-text::placeholder,
 .cv-text-input::placeholder,
 .cv-kb-cardtext::placeholder {
-  color: color-mix(in srgb, var(--muted) 80%, transparent);
+  color: var(--cv-text-2);
+  opacity: 1;
 }
 
-/* --- texto: sem moldura, so tipografia --------------------------------- */
+.cv-note-text::placeholder {
+  color: color-mix(in srgb, var(--text) 82%, var(--cv-color));
+}
+
+/* --- texto: so tipografia ------------------------------------------------- */
 
 .cv-text {
-  border-color: transparent;
+  --cv-r-el: 8px;
   background: transparent;
   box-shadow: none;
 }
 
 .cv-text:hover:not(.cv-sel) {
-  outline: 1px dashed var(--cv-rule);
-  outline-offset: 3px;
+  background: var(--cv-fill-1);
 }
 
 .cv-text .cv-el-head {
-  min-height: 20px;
-  padding: 0 10px;
-  border-bottom: 0;
-  opacity: 0.55;
-  transition: opacity var(--cv-fast) ease;
+  min-height: 22px;
+  padding: 0 12px;
 }
 
-.cv-text:hover .cv-el-head,
-.cv-text.cv-sel .cv-el-head,
-.cv-text:focus-within .cv-el-head {
-  opacity: 1;
+.cv-text .cv-el-glyph .cv-ico {
+  width: 13px;
+  height: 13px;
 }
 
 .cv-text .cv-el-title {
-  font-size: 11px;
+  font-size: var(--cv-t-caption);
   font-weight: 500;
-  color: var(--muted);
+  color: var(--cv-text-2);
 }
 
-.cv-text-input {
-  flex: 1;
-  min-height: 0;
-  width: 100%;
-  padding: 2px 10px 10px;
-  border: 0;
-  /* Marca de margem na cor do elemento. */
-  border-left: 2px solid color-mix(in srgb, var(--cv-color) 70%, transparent);
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  line-height: 1.45;
-  resize: none;
-  outline: none;
-  user-select: text;
+/* A cor do elemento e um marcador curto na altura da primeira linha. */
+.cv-shell .cv-text-input {
+  --cv-line: 21px;
+  padding: 0 12px 8px;
+  background:
+    linear-gradient(color-mix(in srgb, var(--cv-color) 80%, var(--text)) 0 0) 2px calc(var(--cv-line) * 0.16) / 3px calc(var(--cv-line) * 0.72) no-repeat;
+  line-height: var(--cv-line);
 }
 
-.cv-text-input.cv-size-h1 {
-  font-size: 30px;
-  font-weight: 750;
-  line-height: 1.15;
-  letter-spacing: -0.022em;
+.cv-shell .cv-text-input.cv-size-h1 {
+  --cv-line: 38px;
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: -0.024em;
 }
 
-.cv-text-input.cv-size-h2 {
-  font-size: 20px;
+.cv-shell .cv-text-input.cv-size-h2 {
+  --cv-line: 27px;
+  font-size: 21px;
   font-weight: 650;
-  line-height: 1.25;
-  letter-spacing: -0.012em;
+  letter-spacing: -0.014em;
 }
 
-.cv-text-input.cv-size-body {
-  font-size: 14px;
+.cv-shell .cv-text-input.cv-size-body {
+  font-size: 15px;
 }
 
-/* --- bloco: area hachurada --------------------------------------------- */
+/* --- bloco: area tingida -------------------------------------------------- */
 
 .cv-el-frame {
-  border: 1px dashed color-mix(in srgb, var(--cv-color) 65%, var(--line));
-  background:
-    repeating-linear-gradient(
-      135deg,
-      color-mix(in srgb, var(--cv-color) 9%, transparent) 0 1px,
-      transparent 1px 10px
-    );
-  box-shadow: none;
+  --cv-r-el: 22px;
+  background: color-mix(in srgb, var(--cv-color) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cv-color) 22%, transparent);
 }
 
 .cv-frame-head {
   display: flex;
   align-items: center;
   align-self: flex-start;
+  gap: 6px;
   max-width: 100%;
-  padding: 5px 10px;
-  border-right: 1px dashed color-mix(in srgb, var(--cv-color) 65%, var(--line));
-  border-bottom: 1px dashed color-mix(in srgb, var(--cv-color) 65%, var(--line));
-  border-radius: 0 0 var(--cv-r) 0;
-  background: color-mix(in srgb, var(--cv-color) 14%, var(--panel));
+  padding: 10px 18px;
   cursor: grab;
 }
 
 .cv-el-frame .cv-el-title {
-  font-family: var(--cv-mono);
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--text);
+  font-size: var(--cv-t-title);
+  color: color-mix(in srgb, var(--text) 84%, var(--cv-color));
 }
 
-.cv-el-frame .cv-el-title.is-placeholder {
-  color: var(--muted);
-}
+/* --- kanban: cartoes soltos em colunas sem caixa -------------------------- */
 
-/* --- kanban: raias separadas por fio ------------------------------------ */
+.cv-el-kanban {
+  --cv-r-el: 16px;
+  background: color-mix(in srgb, var(--text) 3%, var(--panel));
+}
 
 .cv-kb-cols {
   flex: 1;
   min-height: 0;
   display: flex;
   align-items: stretch;
-  gap: 0;
-  padding: 0;
+  gap: 4px;
+  padding: 0 8px 8px;
+  border-radius: 0 0 var(--cv-r-el) var(--cv-r-el);
   overflow: auto;
-  background: var(--panel);
   touch-action: pan-x pan-y;
 }
 
 .cv-kb-col {
-  flex: none;
-  width: 196px;
+  flex: 1 0 168px;
+  max-width: 260px;
   max-height: 100%;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 10px 8px;
-  border-right: 1px solid var(--line);
-  background: transparent;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
   overflow-y: auto;
   transition: background-color var(--cv-fast) ease;
 }
 
 .cv-kb-col.cv-drop {
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
-  box-shadow: inset 0 0 0 1px var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  box-shadow: inset 0 0 0 2px var(--cv-ring);
 }
 
 .cv-kb-colhead {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   flex: none;
-  padding-bottom: 6px;
-  border-bottom: 1px dashed var(--line);
+  height: 28px;
 }
 
-.cv-kanban .cv-kb-coltitle {
-  flex: 1;
+.cv-shell .cv-kanban .cv-kb-coltitle {
+  flex: 0 1 auto;
   min-width: 0;
   width: 100%;
-  height: 22px;
-  padding: 0 4px;
-  border: 1px solid transparent;
-  border-radius: 2px;
+  height: 26px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
   background: transparent;
   color: var(--text);
-  font-family: var(--cv-mono);
-  font-size: 10.5px;
+  font: inherit;
+  font-size: var(--cv-t-body);
   font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  text-overflow: ellipsis;
   outline: none;
   user-select: text;
 }
 
-.cv-kanban .cv-kb-coltitle:hover {
-  border-color: var(--line);
-}
-
-.cv-kanban .cv-kb-coltitle:focus {
-  border-color: var(--accent);
-  background: var(--cv-paper);
-  text-transform: none;
-  letter-spacing: 0.02em;
+.cv-shell .cv-kanban .cv-kb-coltitle:focus {
+  background: var(--panel);
+  box-shadow: 0 0 0 2px var(--cv-ring);
 }
 
 .cv-kb-count {
   flex: none;
-  min-width: 18px;
-  padding: 1px 4px;
-  border-radius: 2px;
-  background: var(--cv-wash);
-  color: var(--muted);
-  font-family: var(--cv-mono);
-  font-size: 10px;
+  min-width: 20px;
+  font-size: var(--cv-t-small);
+  color: var(--cv-text-2);
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
 
-.cv-kanban .cv-kb-x {
+.cv-kb-x,
+.cv-kb-carddel {
   display: grid;
   place-items: center;
   flex: none;
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: 0;
-  border-radius: var(--cv-r);
+  border-radius: 6px;
   background: transparent;
-  color: var(--muted);
+  color: var(--cv-text-2);
   cursor: pointer;
   opacity: 0;
   transition: opacity var(--cv-fast) ease;
 }
 
-.cv-kb-colhead:hover .cv-kb-x,
-.cv-kb-colhead:focus-within .cv-kb-x {
+.cv-kb-colhead:is(:hover, :focus-within) .cv-kb-x,
+.cv-kb-card:is(:hover, :focus-within) .cv-kb-carddel {
   opacity: 1;
 }
 
-.cv-kanban .cv-kb-x:hover {
-  background: var(--bad-soft);
-  color: var(--bad);
+.cv-kb-x:hover,
+.cv-kb-carddel:hover {
+  background: var(--cv-fill-2);
+  color: var(--cv-danger);
 }
 
 .cv-kb-cards {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
   min-height: 8px;
 }
 
 .cv-kb-card {
   position: relative;
   flex: none;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: var(--cv-r);
-  background: color-mix(in srgb, var(--text) 2.5%, var(--panel));
+  border-radius: 8px;
+  background: var(--cv-raised);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 6%, transparent), 0 1px 3px rgba(0, 0, 0, 0.12);
   cursor: grab;
-  transition: border-color var(--cv-fast) ease, box-shadow var(--cv-fast) ease;
-}
-
-.cv-kb-card:hover {
-  border-color: var(--cv-rule);
 }
 
 .cv-kb-card:focus-within {
-  border-color: var(--cv-rule);
-  box-shadow: inset 2px 0 0 var(--cv-color);
+  box-shadow: 0 0 0 2px var(--cv-ring);
 }
 
 .cv-kb-card.cv-dragging {
   opacity: 0.35;
-  border-style: dashed;
 }
 
 .cv-kb-grip {
   position: absolute;
-  top: 6px;
-  left: 2px;
-  color: var(--muted);
+  top: 10px;
+  left: 1px;
+  color: var(--cv-text-2);
   opacity: 0;
   cursor: grab;
   transition: opacity var(--cv-fast) ease;
 }
 
 .cv-kb-card:hover .cv-kb-grip {
-  opacity: 0.8;
+  opacity: 1;
 }
 
-.cv-kanban .cv-kb-cardtext {
+.cv-shell .cv-kanban .cv-kb-cardtext {
   display: block;
   width: 100%;
-  min-height: 40px;
-  padding: 6px 20px 6px 14px;
+  min-height: 34px;
+  padding: 8px 26px 8px 14px;
   border: 0;
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 12px;
-  line-height: 1.45;
-  resize: vertical;
+  font-size: var(--cv-t-body);
+  line-height: 18px;
+  resize: none;
   outline: none;
   user-select: text;
+  /* O cartao cresce com o texto; sem suporte, ficam as 2 linhas do rows. */
+  field-sizing: content;
 }
 
-.cv-kanban .cv-kb-carddel {
+.cv-kb-carddel {
   position: absolute;
-  top: 4px;
+  top: 5px;
   right: 4px;
-  display: grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  padding: 0;
-  border: 0;
-  border-radius: 2px;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-  opacity: 0;
 }
 
-.cv-kb-card:hover .cv-kb-carddel,
-.cv-kb-card:focus-within .cv-kb-carddel {
-  opacity: 1;
-}
-
-.cv-kanban .cv-kb-carddel:hover {
-  background: var(--bad-soft);
-  color: var(--bad);
-}
-
-.cv-kanban .cv-kb-addcard,
-.cv-kanban .cv-kb-addcol {
+.cv-kb-addcard,
+.cv-kb-addcol {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   flex: none;
-  padding: 5px 6px;
-  border: 1px dashed transparent;
-  border-radius: var(--cv-r);
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
   background: transparent;
-  color: var(--muted);
-  font-family: var(--cv-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.04em;
+  color: var(--cv-text-2);
+  font: inherit;
+  font-size: var(--cv-t-small);
   cursor: pointer;
-  transition: border-color var(--cv-fast) ease, color var(--cv-fast) ease;
+  transition: background-color var(--cv-fast) ease, color var(--cv-fast) ease;
 }
 
-.cv-kanban .cv-kb-addcard:hover:not(:disabled),
-.cv-kanban .cv-kb-addcol:hover:not(:disabled) {
-  border-color: var(--cv-rule);
+.cv-kb-addcard:hover:not(:disabled),
+.cv-kb-addcol:hover:not(:disabled) {
+  background: var(--cv-fill-2);
   color: var(--text);
 }
 
-.cv-kanban .cv-kb-addcard:disabled,
-.cv-kanban .cv-kb-addcol:disabled {
+.cv-kb-addcard:disabled,
+.cv-kb-addcol:disabled {
   opacity: 0.4;
   cursor: default;
 }
 
-.cv-kanban .cv-kb-addcol {
+.cv-kb-addcol {
   align-self: flex-start;
-  justify-content: center;
-  width: 108px;
-  min-height: 34px;
-  margin: 10px;
-  border-color: var(--line);
+  margin-top: 3px;
 }
 
-/* --- planilha: livro-razao ---------------------------------------------- */
+/* --- planilha ------------------------------------------------------------- */
 
 .cv-sh-wrap {
   flex: 1;
   min-height: 0;
+  border-radius: 0 0 var(--cv-r-el) var(--cv-r-el);
   overflow: auto;
-  background: var(--panel);
   touch-action: pan-x pan-y;
 }
 
@@ -1648,448 +1523,515 @@
   display: grid;
   width: max-content;
   min-width: 100%;
-  align-items: stretch;
-  font-size: 12px;
-  background: var(--panel);
+  /* Folga para as ferramentas flutuantes nao cobrirem a ultima linha. */
+  padding-bottom: 48px;
+  font-size: var(--cv-t-body);
   font-variant-numeric: tabular-nums;
 }
 
 .cv-sh-corner,
 .cv-sh-colhead,
 .cv-sh-rownum {
-  border-right: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
-  background: color-mix(in srgb, var(--text) 3%, var(--panel));
-  color: var(--muted);
-  font-family: var(--cv-mono);
-  font-size: 9.5px;
-  letter-spacing: 0.06em;
-}
-
-.cv-sh-corner {
-  position: sticky;
-  top: 0;
-  left: 0;
-  z-index: 3;
-  background:
-    linear-gradient(to top left, transparent calc(50% - 0.5px), var(--line) 50%, transparent calc(50% + 0.5px)),
-    color-mix(in srgb, var(--text) 3%, var(--panel));
-}
-
-.cv-sh-colhead {
-  position: sticky;
-  top: 0;
-  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 20px;
+  background: var(--panel);
+  color: var(--cv-text-2);
+  font-size: var(--cv-t-caption);
+}
+
+.cv-sh-corner,
+.cv-sh-colhead {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  height: 22px;
+  box-shadow: 0 1px 0 var(--cv-hairline);
+}
+
+.cv-sh-corner {
+  left: 0;
+  z-index: 4;
 }
 
 .cv-sh-rownum {
   position: sticky;
   left: 0;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  padding: 0 6px;
+  z-index: 2;
 }
 
-.cv-sheet .cv-sh-input {
+.cv-shell .cv-sheet .cv-sh-input {
   width: 100%;
   min-width: 0;
-  height: 26px;
-  padding: 0 6px;
+  height: 28px;
+  padding: 0 8px;
   border: 0;
   border-radius: 0;
-  border-right: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
-  border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
   background: var(--panel);
+  box-shadow: inset 1px -1px 0 var(--cv-hairline);
   color: var(--text);
   font: inherit;
-  font-size: 12px;
   font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
   outline: none;
   user-select: text;
 }
 
-.cv-sheet .cv-sh-input:hover {
-  background: color-mix(in srgb, var(--text) 2.5%, var(--panel));
-}
-
-.cv-sheet .cv-sh-input:focus {
-  position: relative;
-  z-index: 2;
-  background: var(--panel);
-  box-shadow: inset 0 0 0 1.5px var(--accent);
-}
-
-.cv-sheet .cv-sh-input.cv-sh-head {
-  background: color-mix(in srgb, var(--cv-color) 12%, var(--panel));
-  border-bottom: 1.5px solid color-mix(in srgb, var(--cv-color) 70%, var(--line));
-  color: var(--text);
+.cv-shell .cv-sheet .cv-sh-input.cv-sh-head {
+  background: color-mix(in srgb, var(--cv-color) 20%, var(--panel));
   font-weight: 600;
 }
 
+.cv-shell .cv-sheet .cv-sh-input:focus {
+  position: relative;
+  z-index: 1;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 2px var(--cv-ring);
+}
+
+/* Linhas e colunas: placa flutuante que surge com o ponteiro ou a selecao. */
 .cv-sh-tools {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  z-index: 6;
+  translate: -50% 0;
   display: flex;
-  align-items: center;
-  gap: var(--cv-s3);
-  flex: none;
-  flex-wrap: wrap;
-  padding: 4px 8px;
-  border-top: 1px solid var(--line);
-  background: color-mix(in srgb, var(--text) 3%, var(--panel));
+  gap: 10px;
+  padding: 3px 3px 3px 10px;
+  border-radius: 10px;
+  background: var(--cv-raised);
+  box-shadow: var(--cv-shadow-2);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--cv-fast) ease;
+}
+
+.cv-el-sheet:is(:hover, .cv-sel, :focus-within) .cv-sh-tools {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .cv-sh-group {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
 }
 
 .cv-sh-glabel {
-  margin-right: 4px;
-  font-family: var(--cv-mono);
-  font-size: 9.5px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--muted);
+  margin-right: 2px;
+  font-size: var(--cv-t-small);
+  color: var(--cv-text-2);
 }
 
 .cv-sh-tools .cv-btn.cv-mini {
-  width: 22px;
+  width: 28px;
+  height: 28px;
   padding: 0;
-  border-color: var(--line);
-  background: var(--panel);
+  border-radius: 7px;
 }
 
-.cv-sh-sep {
-  margin-left: auto;
-  font-family: var(--cv-mono);
-  font-size: 10px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-
-/* --- inspetor: ficha tecnica -------------------------------------------- */
+/* --- inspetor ------------------------------------------------------------- */
 
 .cv-inspector {
+  position: absolute;
+  top: var(--cv-inset-top);
+  right: var(--cv-gap);
+  z-index: 28;
   display: flex;
   flex-direction: column;
-  gap: var(--cv-s4);
-  min-height: 0;
-  padding: var(--cv-s3) var(--cv-s4) var(--cv-s4);
-  border-left: 1px solid var(--line);
-  background: var(--panel);
-  overflow-y: auto;
+  width: var(--cv-insp-w);
+  max-height: calc(100% - var(--cv-inset-top) - var(--cv-gap));
+  overflow: hidden;
 }
 
-.cv-inspector[hidden] {
+.cv-inspector[hidden],
+.cv-no-canvas .cv-inspector,
+.cv-no-canvas .cv-dock-slot,
+.cv-no-canvas .cv-toolbar > :not(.cv-ident, .cv-spacer),
+.cv-no-canvas .cv-status {
   display: none;
 }
 
 .cv-insp-head {
   display: flex;
   align-items: center;
-  gap: var(--cv-s2);
-  min-height: 24px;
+  gap: 8px;
+  flex: none;
+  padding: 6px 6px 2px 16px;
 }
 
 .cv-insp-head h2 {
   margin: 0;
-}
-
-.cv-insp-head .cv-btn.cv-mini {
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border-color: transparent;
-  background: transparent;
-  color: var(--muted);
-}
-
-.cv-insp-head .cv-btn.cv-mini:hover {
-  background: var(--cv-hover);
-  color: var(--text);
-}
-
-.cv-insp-section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--cv-s2);
-}
-
-/* Rotulo de secao com fio ate a borda, como cabecalho de ficha. */
-.cv-insp-label {
-  display: flex;
-  align-items: center;
-  gap: var(--cv-s2);
-}
-
-.cv-insp-label::after {
-  content: "";
-  flex: 1;
-  height: 1px;
-  background: var(--line);
-}
-
-.cv-type-pill {
-  display: inline-flex;
-  align-items: center;
-  align-self: flex-start;
-  gap: 6px;
-  padding: 4px 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--cv-r);
-  background: var(--cv-paper);
-  color: var(--text);
-  font-size: 12px;
+  font-size: var(--cv-t-title);
   font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
-.cv-type-pill .cv-ico {
-  color: var(--accent);
+.cv-insp-close {
+  color: var(--cv-text-2);
 }
 
-.cv-inspector .cv-field {
+.cv-insp-body {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-  font-family: var(--cv-mono);
-  font-size: 9.5px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted);
+  gap: 12px;
+  min-height: 0;
+  padding: 2px 6px 6px;
+  overflow-y: auto;
 }
 
-.cv-inspector .cv-field input,
-.cv-inspector .cv-field select {
+.cv-insp-label {
+  margin: 0 0 4px 10px;
+  font-size: var(--cv-t-small);
+  font-weight: 500;
+  color: var(--cv-text-2);
+}
+
+/* Grupo recuado: placa 14 - 6 de respiro = raio 8. Fios so entre as linhas. */
+.cv-group {
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--cv-fill-1);
+}
+
+.cv-group > * + * {
+  box-shadow: inset 0 1px 0 var(--cv-hairline);
+}
+
+.cv-insp-line,
+.cv-field,
+.cv-control,
+.cv-switch-row,
+.cv-action,
+.cv-disclosure {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   width: 100%;
   min-width: 0;
-  height: 28px;
-  padding: 0 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--cv-r);
-  background: var(--cv-paper);
+  min-height: 34px;
+  padding: 0 10px;
+  font: inherit;
   color: var(--text);
-  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-  font-size: 12px;
-  letter-spacing: 0;
-  text-transform: none;
-  outline: none;
-  transition: border-color var(--cv-fast) ease, box-shadow var(--cv-fast) ease;
 }
 
-.cv-inspector .cv-field input.cv-num {
-  font-family: var(--cv-mono);
-  font-size: 11.5px;
+.cv-insp-line {
+  min-height: 30px;
+}
+
+.cv-switch-row,
+.cv-action,
+.cv-disclosure {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--cv-fast) ease;
+}
+
+.cv-switch-row > span,
+.cv-action > span,
+.cv-disclosure > span,
+.cv-insp-line > span {
+  flex: 1;
+}
+
+.cv-action:hover,
+.cv-disclosure:hover {
+  background: var(--cv-fill-1);
+}
+
+.cv-action:active,
+.cv-disclosure:active {
+  background: var(--cv-fill-3);
+}
+
+.cv-action .cv-ico {
+  color: var(--cv-text-2);
+}
+
+.cv-action.danger,
+.cv-action.danger .cv-ico {
+  color: var(--cv-danger);
+}
+
+.cv-insp-line strong,
+.cv-disclosure strong,
+.cv-range-row strong {
+  font-weight: 400;
+  color: var(--cv-text-2);
   font-variant-numeric: tabular-nums;
 }
 
-.cv-inspector .cv-field input:hover,
-.cv-inspector .cv-field select:hover {
-  border-color: var(--cv-rule);
+.cv-disclosure .cv-ico {
+  color: var(--cv-text-2);
+  transition: rotate var(--cv-fast) var(--cv-ease);
 }
 
-.cv-inspector .cv-field input:focus,
-.cv-inspector .cv-field select:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
+.cv-disclosure[aria-expanded="true"] .cv-ico {
+  rotate: 90deg;
+}
+
+.cv-field > span,
+.cv-control-label {
+  flex: none;
+}
+
+.cv-control-label {
+  width: 66px;
+}
+
+/* Campo na propria linha: o valor fica a direita e so ganha anel no foco. */
+.cv-shell .cv-inspector .cv-field input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  height: 26px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--cv-text-2);
+  font: inherit;
+  text-align: right;
+  text-overflow: ellipsis;
+  outline: none;
+}
+
+.cv-shell .cv-inspector .cv-field input:hover {
+  background: var(--cv-fill-1);
+}
+
+.cv-shell .cv-inspector .cv-field input:focus {
+  background: var(--panel);
+  box-shadow: 0 0 0 2px var(--cv-ring);
+  color: var(--text);
 }
 
 .cv-row2 {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: var(--cv-s2);
 }
 
+.cv-num-field {
+  gap: 2px;
+  padding-right: 4px;
+}
+
+.cv-num-field + .cv-num-field {
+  box-shadow: inset 1px 0 0 var(--cv-hairline);
+}
+
+.cv-shell .cv-inspector .cv-field input.cv-num {
+  font-variant-numeric: tabular-nums;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.cv-num::-webkit-inner-spin-button {
+  display: none;
+}
+
+/* Cores: discos, com anel afastado na escolhida. */
 .cv-swatches {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  justify-content: space-between;
+  padding: 6px 7px;
 }
 
 .cv-swatch {
-  width: 22px;
-  height: 22px;
+  position: relative;
+  width: 30px;
+  height: 30px;
   padding: 0;
   border: 0;
-  border-radius: var(--cv-r);
-  background: var(--cv-swatch);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 18%, transparent);
-  cursor: pointer;
-  transition: transform var(--cv-fast) var(--cv-ease);
-}
-
-.cv-swatch:hover {
-  transform: translateY(-1px);
-}
-
-.cv-swatch[aria-pressed="true"] {
-  outline: 1.5px solid var(--text);
-  outline-offset: 2px;
-}
-
-.cv-check {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  color: var(--text);
+  border-radius: 50%;
+  background: none;
   cursor: pointer;
 }
 
-.cv-check input {
-  width: 14px;
-  height: 14px;
-  margin: 0;
-  accent-color: var(--accent);
-}
-
-/* Linha de valor com pontilhado-guia entre rotulo e numero. */
-.cv-insp-line {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--cv-ink-2);
-}
-
-.cv-insp-line::after {
+.cv-swatch::before {
   content: "";
-  order: 1;
-  flex: 1;
-  min-width: 12px;
-  border-bottom: 1px dotted var(--cv-rule);
-  transform: translateY(-3px);
+  position: absolute;
+  inset: 5px;
+  border-radius: 50%;
+  background: var(--cv-swatch);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 16%, transparent);
+  transition: scale var(--cv-fast) var(--cv-ease);
 }
 
-.cv-insp-line strong {
-  order: 2;
-  color: var(--text);
-  font-family: var(--cv-mono);
-  font-size: 11.5px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
+.cv-swatch:hover::before {
+  scale: 1.1;
 }
 
-.cv-insp-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
+.cv-swatch[aria-checked="true"] {
+  box-shadow: inset 0 0 0 2px var(--cv-ring);
 }
 
-.cv-insp-actions .cv-btn {
-  height: auto;
-  min-height: 28px;
-  padding: 5px 8px;
-  font-size: 11.5px;
-  line-height: 1.25;
-  white-space: normal;
-  text-align: center;
-}
-
-.cv-insp-line.cv-insp-sub {
-  padding-left: 10px;
-  font-size: 11.5px;
-  color: var(--muted);
-}
-
-.cv-type-pill kbd {
-  margin-left: 2px;
-}
-
-/* Estilo de desenho: seletores segmentados de prancheta. */
-.cv-inspector .cv-style-field {
-  gap: 5px;
-}
-
+/* Controle segmentado: trilho rebaixado e a opcao ativa em --accent. */
 .cv-seg-pick {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
+  display: flex;
+  flex: 1;
+  min-width: 0;
   padding: 2px;
-  gap: 2px;
-  border: 1px solid var(--line);
-  border-radius: var(--cv-r);
-  background: var(--cv-paper);
+  border-radius: 8px;
+  background: var(--cv-fill-2);
+}
+
+.cv-control {
+  padding: 4px 4px 4px 10px;
 }
 
 .cv-seg-opt {
-  height: 24px;
+  display: grid;
+  place-items: center;
+  flex: 1 1 auto;
   min-width: 0;
+  height: 28px;
   padding: 0 4px;
   border: 0;
-  border-radius: 2px;
+  border-radius: 6px;
   background: transparent;
-  color: var(--cv-ink-2);
-  font-family: var(--cv-mono);
-  font-size: 10px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--cv-t-small);
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color var(--cv-fast) ease, color var(--cv-fast) ease;
+  transition: background-color var(--cv-fast) ease;
 }
 
 .cv-seg-opt:hover {
-  background: var(--cv-hover);
-  color: var(--text);
+  background: var(--cv-fill-1);
 }
 
-.cv-seg-opt[aria-pressed="true"] {
-  background: var(--panel);
-  color: var(--accent);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 50%, var(--line));
+.cv-seg-opt[aria-checked="true"] {
+  background: var(--accent);
+  color: var(--cv-on-accent);
 }
 
-.cv-swatch.cv-swatch-ink {
-  box-shadow: inset 0 0 0 1px var(--line), inset 0 0 0 3px var(--panel);
+/* Interruptor: posicao do botao e cor mudam juntas. */
+.cv-switch {
+  position: relative;
+  flex: none;
+  width: 36px;
+  height: 22px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--text) 54%, var(--panel));
+  transition: background-color var(--cv-fast) ease;
 }
 
-.cv-range-head {
-  display: flex;
-  justify-content: space-between;
-}
-
-.cv-range-head strong {
-  font-weight: 600;
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
-}
-
-.cv-inspector .cv-field input.cv-range {
+.cv-switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
   height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  transition: translate var(--cv-fast) var(--cv-ease);
+}
+
+[aria-checked="true"] > .cv-switch {
+  background: var(--accent);
+}
+
+[aria-checked="true"] > .cv-switch::after {
+  translate: 14px 0;
+}
+
+/* Deslizante */
+.cv-range-row strong {
+  flex: none;
+  width: 38px;
+  padding-right: 4px;
+  text-align: right;
+}
+
+.cv-shell .cv-range {
+  --cv-fill: 100%;
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  margin: 0;
   padding: 0;
   border: 0;
   background: transparent;
-  accent-color: var(--accent);
-  box-shadow: none;
+  appearance: none;
+  -webkit-appearance: none;
+  outline: none;
+  cursor: pointer;
+}
+
+.cv-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--accent) var(--cv-fill), var(--cv-fill-3) var(--cv-fill));
+}
+
+.cv-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-top: -7px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.1), 0 1px 4px rgba(0, 0, 0, 0.3);
+}
+
+.cv-range::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--accent) var(--cv-fill), var(--cv-fill-3) var(--cv-fill));
+}
+
+.cv-range::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.1), 0 1px 4px rgba(0, 0, 0, 0.3);
+}
+
+.cv-range:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--cv-ring);
+}
+
+.cv-range:focus-visible::-moz-range-thumb {
+  box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--cv-ring);
 }
 
 .cv-empty-insp {
   margin: 0;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--muted);
+  padding: 8px 10px;
+  color: var(--cv-text-2);
 }
 
 .cv-keys {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 6px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   margin: 0;
-  font-size: 11.5px;
-  color: var(--cv-ink-2);
+  padding: 8px 10px 10px;
+  font-size: var(--cv-t-small);
 }
 
-.cv-keys dt,
+.cv-keys div {
+  display: flex;
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.cv-keys dt {
+  flex: none;
+}
+
 .cv-keys dd {
   margin: 0;
   min-width: 0;
@@ -2097,150 +2039,265 @@
 
 /* --- foco visivel --------------------------------------------------------- */
 
-.cv-shell button:focus-visible,
-.cv-btn:focus-visible,
-.cv-status:focus-visible,
-.cv-rail-open:focus-visible,
-.cv-rail-act:focus-visible,
-.cv-seg-opt:focus-visible,
-.cv-swatch:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+.cv-shell button:focus-visible {
+  outline: 2px solid var(--cv-ring);
+  outline-offset: 1px;
 }
 
-.cv-rail .cv-rail-rename:focus-visible,
-.cv-inspector .cv-field input:focus-visible,
-.cv-inspector .cv-field select:focus-visible {
-  outline: none;
+/* Sobre o proprio acento, o anel precisa de um respiro para aparecer. */
+.cv-shell :is(.cv-pick[aria-pressed="true"], .cv-seg-opt[aria-checked="true"], .cv-primary):focus-visible {
+  outline-color: var(--text);
 }
 
-.cv-check input:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+.cv-shell :is(.cv-rail-open, .cv-switch-row, .cv-action, .cv-disclosure):focus-visible {
+  outline-offset: -2px;
 }
 
-/* --- responsivo ----------------------------------------------------------- */
-
-/* A largura que importa e a da folha (o app tem menu lateral): com a bandeja
-   de desenho, os rotulos de "adicionar" saem antes de a barra quebrar. */
-.cv-shell {
-  container: cv-shell / inline-size;
+.cv-shell .cv-rail .cv-filter:focus,
+.cv-shell .cv-rail .cv-rail-rename:focus {
+  box-shadow: inset 0 0 0 2px var(--cv-ring);
 }
 
-@container cv-shell (max-width: 1380px) {
-  .cv-toolbar .cv-tool .cv-btn-label {
+/* --- larguras ------------------------------------------------------------- */
+
+/* Mede a area do palco, nao a janela. Com folga, o dock centraliza no espaco
+   livre ao lado do inspetor; sem folga, o inspetor termina acima do dock. */
+@container cv-area (min-width: 880px) {
+  .cv-shell:not(.cv-inspector-closed) .cv-dock-slot {
+    right: calc(var(--cv-insp-w) + var(--cv-gap));
+  }
+
+  .cv-shell:not(.cv-inspector-closed, .cv-no-canvas) .cv-stage-overlay {
+    padding-right: calc(var(--cv-insp-w) + 32px);
+  }
+}
+
+@container cv-area (max-width: 879px) {
+  .cv-inspector {
+    max-height: calc(100% - var(--cv-inset-top) - 60px);
+  }
+}
+
+/* Estreito: a lista vira um painel sobre o palco, sem empurrar o conteudo. */
+.cv-compact .cv-rail {
+  position: absolute;
+  top: var(--cv-inset-top);
+  left: var(--cv-gap);
+  z-index: 40;
+  width: min(272px, calc(100% - 16px));
+  max-height: calc(100% - var(--cv-inset-top) - var(--cv-gap));
+  padding: 4px;
+  border-radius: var(--cv-r-plate);
+  background: var(--cv-raised);
+  box-shadow: var(--cv-shadow-2);
+  animation: cv-appear var(--cv-fast) var(--cv-ease);
+  transform-origin: 0 0;
+}
+
+/* Grupo do dock recolhido: um botao que abre uma lista com icone e nome. */
+.cv-dock-group.is-open > .cv-dock-items {
+  position: absolute;
+  bottom: calc(100% + 12px);
+  left: 50%;
+  translate: -50% 0;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 168px;
+  padding: 4px;
+  border-radius: var(--cv-r-plate);
+  background: var(--cv-raised);
+  box-shadow: var(--cv-shadow-2);
+  animation: cv-appear var(--cv-fast) var(--cv-ease);
+}
+
+/* Ultimo grupo do dock: abre alinhado a direita para nao sair do palco. */
+.cv-dock-add.is-open > .cv-dock-items {
+  left: auto;
+  right: -4px;
+  translate: none;
+}
+
+.cv-dock-group.is-open > .cv-dock-items .cv-btn {
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 0 10px;
+}
+
+.cv-dock-group.is-open > .cv-dock-items .cv-btn-label {
+  display: inline;
+}
+
+.cv-dock-group.is-open .cv-btn[data-tip]::after {
+  content: none;
+}
+
+@container cv-area (max-width: 599px) {
+  .cv-dock .cv-dock-shapes > .cv-more {
+    display: inline-flex;
+  }
+
+  .cv-dock-shapes:not(.is-open) > .cv-dock-items {
     display: none;
   }
 
-  .cv-toolbar .cv-tool {
-    width: 28px;
-    padding: 0;
-  }
-}
-
-@media (max-width: 1280px) {
-  .cv-toolbar .cv-tool .cv-btn-label {
-    display: none;
-  }
-
-  .cv-toolbar .cv-tool {
-    width: 28px;
-    padding: 0;
-  }
-}
-
-@media (max-width: 1100px) {
-  .cv-shell {
-    --cv-rail-w: 204px;
-    --cv-insp-w: 244px;
-  }
-
-  .cv-toolbar-title {
-    max-width: 110px;
-  }
-
-  .cv-insp-toggle .cv-btn-label {
-    display: none;
-  }
-}
-
-@media (max-width: 900px) {
-  .cv-shell {
-    height: auto;
-    min-height: 70vh;
-  }
-
-  .cv-body {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(160px, 220px) minmax(420px, 1fr) auto;
-  }
-
-  .cv-shell.cv-inspector-closed .cv-body {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .cv-rail {
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
-    max-height: 220px;
+  /* O zoom desce para uma segunda linha, e o inspetor acompanha. */
+  .cv-zoom {
+    position: absolute;
+    top: calc(100% + var(--cv-gap));
+    right: 0;
   }
 
   .cv-inspector {
-    border-left: 0;
-    border-top: 1px solid var(--line);
-    max-height: 320px;
-  }
-
-  .cv-stage {
-    min-height: 420px;
+    top: calc(var(--cv-inset-top) + 48px);
+    max-height: calc(100% - var(--cv-inset-top) - 108px);
   }
 }
 
-@media (max-width: 620px) {
-  .cv-toolbar-title {
-    max-width: 80px;
+@container cv-area (max-width: 439px) {
+  .cv-dock .cv-dock-add > .cv-more {
+    display: inline-flex;
   }
 
-  .cv-toolbar {
-    padding: 6px;
-  }
-
-  .cv-ident {
-    border-right: 0;
-    padding-right: 0;
-  }
-
-  .cv-add-group,
-  .cv-tool-tray {
-    order: 2;
-    width: 100%;
-    overflow-x: auto;
-  }
-
-  .cv-rail-actions {
-    opacity: 1;
-    pointer-events: auto;
+  .cv-dock-add:not(.is-open) > .cv-dock-items {
+    display: none;
   }
 }
+
+/* --- toque ---------------------------------------------------------------- */
 
 @media (hover: none) {
-  .cv-rail-actions,
-  .cv-kanban .cv-kb-x,
-  .cv-kanban .cv-kb-carddel,
-  .cv-kb-grip {
+  .cv-rail-more,
+  .cv-kb-x,
+  .cv-kb-carddel {
     opacity: 1;
-    pointer-events: auto;
+  }
+
+  .cv-rail-item .cv-rail-name {
+    padding-right: 30px;
   }
 }
 
-/* --- movimento reduzido --------------------------------------------------- */
+@media (pointer: coarse) {
+  .cv-shell,
+  .cv-dock {
+    --cv-hit: 44px;
+  }
+
+  .cv-shell {
+    --cv-insp-w: 296px;
+  }
+
+  /* Plaqueta de 48px entre 4 e 52: continua acima da origem do mundo. */
+  .cv-toolbar {
+    top: 4px;
+  }
+
+  .cv-tgroup {
+    padding: 2px;
+  }
+
+  .cv-insp-line,
+  .cv-field,
+  .cv-control,
+  .cv-switch-row,
+  .cv-action,
+  .cv-disclosure,
+  .cv-menu-item {
+    min-height: 44px;
+  }
+
+  .cv-seg-opt,
+  .cv-shell .cv-range,
+  .cv-shell .cv-inspector .cv-field input {
+    height: 40px;
+  }
+
+  .cv-swatches {
+    padding: 2px;
+  }
+
+  .cv-swatch {
+    width: 40px;
+    height: 44px;
+  }
+
+  .cv-swatch::before {
+    inset: 8px 6px;
+  }
+
+  .cv-rail-more.cv-btn {
+    width: 44px;
+    height: 44px;
+    top: 2px;
+    right: 0;
+  }
+
+  .cv-resize::before {
+    inset: -18px;
+  }
+
+  .cv-inspector {
+    max-height: calc(100% - var(--cv-inset-top) - 68px);
+  }
+}
+
+@media (pointer: coarse) {
+  @container cv-area (max-width: 719px) {
+    .cv-dock .cv-dock-shapes > .cv-more {
+      display: inline-flex;
+    }
+
+    .cv-dock-shapes:not(.is-open) > .cv-dock-items {
+      display: none;
+    }
+  }
+
+  @container cv-area (max-width: 539px) {
+    .cv-dock .cv-dock-add > .cv-more {
+      display: inline-flex;
+    }
+
+    .cv-dock-add:not(.is-open) > .cv-dock-items {
+      display: none;
+    }
+  }
+}
+
+/* --- preferencias do sistema ---------------------------------------------- */
+
+@media (prefers-reduced-transparency: reduce) {
+  .cv-glass {
+    background: var(--cv-raised);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .cv-shell,
+  .cv-ghost {
+    --cv-text-2: var(--text);
+    --cv-hairline: color-mix(in srgb, var(--text) 50%, transparent);
+    --cv-fill-2: color-mix(in srgb, var(--text) 16%, transparent);
+    --cv-shadow-1: 0 0 0 1px color-mix(in srgb, var(--text) 60%, transparent);
+    --cv-shadow-2: 0 0 0 1px var(--text);
+  }
+
+  .cv-glass {
+    background: var(--cv-raised);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .cv-shell,
-  .cv-shell * {
-    transition: none !important;
+  .cv-shell *,
+  .cv-shell *::before,
+  .cv-shell *::after {
+    transition-duration: 0s !important;
     animation: none !important;
-    scroll-behavior: auto !important;
   }
 
   .cv-ghost {
