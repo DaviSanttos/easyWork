@@ -75,6 +75,9 @@ const TOOLS = [
   ["arrow", "Seta", "A", "arrow"],
 ];
 const TOOL_KEYS = { v: "select", h: "hand", p: "pen", d: "pen", e: "eraser", r: "rect", o: "ellipse", g: "diamond", l: "line", a: "arrow" };
+// Digitos 1..9 sao equivalentes as letras, na ordem de TOOLS.
+const TOOL_DIGITS = Object.fromEntries(TOOLS.map(([id], i) => [String(i + 1), id]));
+const toolDigit = (id) => String(TOOLS.findIndex(([tid]) => tid === id) + 1);
 
 const TYPE_META = {
   note: { label: "Nota", w: 260, h: 200, color: "#f2c94c" },
@@ -89,9 +92,8 @@ const TYPE_META = {
 const TYPE_ORDER = ["note", "text", "kanban", "sheet", "frame", "draw", "shape"];
 
 const SHORTCUTS = [
-  ["V H P E", "Selecionar, mão, caneta (ou D), borracha"],
-  ["R O G", "Retângulo, elipse, losango"],
-  ["L A", "Linha, seta"],
+  ["1 2 3 4", "Selecionar, mão, caneta, borracha (V H P E)"],
+  ["5 6 7 8 9", "Retângulo, elipse, losango, linha, seta (R O G L A)"],
   ["T N", "Texto / nota no cursor"],
   ["Shift", "Formas: quadrado, círculo, 45°"],
   ["Arrastar no vazio", "Seleção por área"],
@@ -781,8 +783,9 @@ export async function mount(el, ctx) {
     const button = h("button", {
       type: "button",
       class: "cv-btn cv-icon cv-pick",
-      title: `${label} (${key})`,
+      title: `${label} (${toolDigit(id)} ou ${key})`,
       "aria-label": label,
+      "aria-keyshortcuts": `${toolDigit(id)} ${key}`,
       "aria-pressed": id === state.tool ? "true" : "false",
       "data-tool": id,
       onclick: () => setTool(id),
@@ -2219,7 +2222,7 @@ export async function mount(el, ctx) {
         parts.push(h("div", { class: "cv-insp-section" },
           h("div", { class: "cv-insp-label" }, "Ferramenta"),
           h("div", { class: "cv-type-pill" }, icon(meta[3], 13), h("span", null, meta[1]),
-            h("kbd", null, meta[2]))));
+            h("kbd", null, `${toolDigit(meta[0])} / ${meta[2]}`))));
         parts.push(...stylePanel([]));
       }
       fill(inspector, ...parts, ...canvasSettings());
@@ -3577,6 +3580,12 @@ export async function mount(el, ctx) {
       return;
     }
     if (!mod && !e.altKey && key.length === 1 && !state.gesture) {
+      // Digito cru (nao lower): Shift+1 vira "!" e nao deve trocar de ferramenta.
+      if (Object.prototype.hasOwnProperty.call(TOOL_DIGITS, key)) {
+        e.preventDefault();
+        setTool(TOOL_DIGITS[key]);
+        return;
+      }
       if (Object.prototype.hasOwnProperty.call(TOOL_KEYS, lower)) {
         e.preventDefault();
         setTool(TOOL_KEYS[lower]);
