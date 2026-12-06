@@ -1,6 +1,6 @@
 # Extensoes (modulos)
 
-Na interface: **Integracoes → Extensoes**. No codigo: pasta `modules/<id>/`. Ver tambem [PRINCIPIOS.md](PRINCIPIOS.md).
+Na interface: **Extensoes** (atalho de icone no rodape quando a extensao **Temas** esta ligada; sem ela, o rodape mantem o menu **Integracoes** e o botao **Alternar tema**). No codigo: pasta `modules/<id>/`. Ver tambem [PRINCIPIOS.md](PRINCIPIOS.md).
 
 O nucleo descobre manifests, liga submodulos em cascata e expoe:
 
@@ -115,11 +115,14 @@ correspondente expoe so leitura; a UI monta a tela no `mount()`.
   A UI escreve a daily em secoes (ontem, hoje, impedimento), adiciona linhas e copia tudo;
   o backend serve `GET /search` (somente leitura) para referenciar issues com `@`. Org e repo
   sao opcionais em `config` e ficam vazios por padrao.
+- `canvas` — submodulo `board` (desligado por padrao) com `nav: { "label": "Canvas", "path": "/canvas", "group": "Anotacoes" }`.
+  A UI mantem um quadro livre (notas, textos, kanban e planilhas) e o backend grava um JSON
+  por canvas em `~/.easywork/canvas/`, validando e normalizando o documento antes de salvar.
 
 ## Testar
 
 1. `./easywork`
-2. **Integracoes → Extensoes** → ligar o submodulo
+2. **Extensoes** (icone no rodape com Temas ligado, ou menu **Integracoes** sem ele) → ligar o submodulo
 3. `PYTHONPATH=server python3 -m unittest discover -s tests`
 
 Para teste unitario de rota, subclasse `ServerTests` em `tests/test_core.py` com `FakeGh`.

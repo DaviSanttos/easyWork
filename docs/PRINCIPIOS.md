@@ -40,7 +40,7 @@ Documento de referencia para quem for usar, fazer fork ou contribuir.
 ### Interface
 
 - Menu lateral: telas das extensoes ligadas (Board, Reviews, …).
-- Rodape: **Integracoes** (extensoes + conexoes) e tema.
+- Rodape: com a extensao **Temas** ligada, atalhos de icones para **Extensoes**, **Conexoes** e **Temas**; sem ela, o menu **Integracoes** e o botao **Alternar tema**.
 - Sem `innerHTML` para dado vindo do GitHub; use `h()` / `md()` de `/web/ui.js`.
 
 ## Regra geral: nada privado no codigo
