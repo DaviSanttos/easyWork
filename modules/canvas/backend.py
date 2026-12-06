@@ -43,11 +43,20 @@ ELEMENT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{6,40}$")
 HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 CELL_KEY_RE = re.compile(r"^\d+,\d+$")
 
-ELEMENT_TYPES = ("note", "text", "kanban", "sheet", "frame")
+ELEMENT_TYPES = ("note", "text", "kanban", "sheet", "frame", "draw", "shape")
+DRAWN_TYPES = ("draw", "shape")
+SHAPE_KINDS = ("rect", "ellipse", "diamond", "line", "arrow")
+LINE_KINDS = ("line", "arrow")
+STROKE_SIZES = ("s", "m", "l", "xl")
+FILL_STYLES = ("none", "semi", "solid")
+DASH_STYLES = ("solid", "dashed", "dotted")
 
 DEFAULT_TITLE = "Novo canvas"
 MAX_TITLE = 80
-MAX_ELEMENTS = 300
+MAX_ELEMENTS = 1000
+MAX_DRAW_POINTS = 5_000
+DRAWN_SIZE_MAX = 20_000  # caixa de tracos/formas: 1..20000 (coordenadas locais)
+OPACITY_MIN = 0.1
 MAX_ELEMENT_TEXT = 20_000
 MAX_CARD_TEXT = 2_000
 MAX_COLUMN_TITLE = 80
@@ -278,6 +287,59 @@ def register(ctx):
     def clean_frame(data: dict[str, Any]) -> dict[str, Any]:
         return {}
 
+    def choice(value: Any, name: str, options: tuple[str, ...], default: str) -> str:
+        if value is _MISSING:
+            return default
+        if value not in options:
+            bad(f"{name} invalido.")
+        return value
+
+    def clean_points(value: Any, low: int, high: int,
+                     allow_pressure: bool) -> list[list[float]]:
+        """Lista de pontos [x, y] (ou [x, y, pressao]) em coordenadas locais."""
+        if not isinstance(value, list):
+            bad("Pontos invalidos.")
+        if not low <= len(value) <= high:
+            bad(f"O traco precisa ter entre {low} e {high} pontos.")
+        points: list[list[float]] = []
+        for point in value:
+            if not isinstance(point, list) or len(point) not in ((2, 3) if allow_pressure else (2,)):
+                bad("Ponto invalido.")
+            px = num(point[0], "x do ponto", 0, DRAWN_SIZE_MAX)
+            py = num(point[1], "y do ponto", 0, DRAWN_SIZE_MAX)
+            clean = [round(float(px), 1), round(float(py), 1)]
+            if len(point) == 3:
+                clean.append(round(float(num(point[2], "pressao", 0, 1)), 2))
+            points.append(clean)
+        return points
+
+    def clean_stroke_style(data: dict[str, Any]) -> dict[str, Any]:
+        opacity = num(data.get("opacity", _MISSING), "opacidade", OPACITY_MIN, 1, 1)
+        return {
+            "size": choice(data.get("size", _MISSING), "Espessura", STROKE_SIZES, "m"),
+            "dash": choice(data.get("dash", _MISSING), "Traco", DASH_STYLES, "solid"),
+            "opacity": round(float(opacity), 2),
+        }
+
+    def clean_draw(data: dict[str, Any]) -> dict[str, Any]:
+        clean = clean_stroke_style(data)
+        clean["points"] = clean_points(
+            data.get("points", _MISSING), 1, MAX_DRAW_POINTS, True
+        )
+        return clean
+
+    def clean_shape(data: dict[str, Any]) -> dict[str, Any]:
+        kind = data.get("kind", _MISSING)
+        if kind not in SHAPE_KINDS:
+            bad("Forma invalida.")
+        clean = clean_stroke_style(data)
+        clean["kind"] = kind
+        if kind in LINE_KINDS:
+            clean["points"] = clean_points(data.get("points", _MISSING), 2, 2, False)
+        else:
+            clean["fill"] = choice(data.get("fill", _MISSING), "Preenchimento", FILL_STYLES, "none")
+        return clean
+
     def clean_kanban(data: dict[str, Any]) -> dict[str, Any]:
         columns = data.get("columns", _MISSING)
         if columns is _MISSING:
@@ -370,16 +432,25 @@ def register(ctx):
             clean_data = clean_kanban(data)
         elif element_type == "sheet":
             clean_data = clean_sheet(data)
+        elif element_type == "draw":
+            clean_data = clean_draw(data)
+        elif element_type == "shape":
+            clean_data = clean_shape(data)
         else:
             clean_data = clean_frame(data)
 
+        # Tracos e formas tem caixa livre (uma linha reta pode ter 1px de altura).
+        if element_type in DRAWN_TYPES:
+            w_range, h_range = (1, DRAWN_SIZE_MAX), (1, DRAWN_SIZE_MAX)
+        else:
+            w_range, h_range = (120, 4000), (80, 4000)
         return {
             "id": clean_element_id(raw.get("id"), "id do elemento"),
             "type": element_type,
             "x": num(raw.get("x", _MISSING), "x do elemento", -COORD_LIMIT, COORD_LIMIT, 0),
             "y": num(raw.get("y", _MISSING), "y do elemento", -COORD_LIMIT, COORD_LIMIT, 0),
-            "w": num(raw.get("w", _MISSING), "largura do elemento", 120, 4000, 320),
-            "h": num(raw.get("h", _MISSING), "altura do elemento", 80, 4000, 200),
+            "w": num(raw.get("w", _MISSING), "largura do elemento", *w_range, 320),
+            "h": num(raw.get("h", _MISSING), "altura do elemento", *h_range, 200),
             "z": integer(raw.get("z", _MISSING), "z do elemento", 0, Z_MAX, 0),
             "color": color,
             "title": text(raw.get("title", _MISSING), "titulo do elemento", 120),

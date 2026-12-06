@@ -339,7 +339,7 @@ class CanvasTests(Base):
                     {"id": f"card_{i}_{j:03d}"} for j in range(41)]}
                 for i in range(6)]})]), "cartoes no total"),
             (doc(elements=[
-                {"id": f"e{i:07d}", "type": "note"} for i in range(301)]),
+                {"id": f"e{i:07d}", "type": "note"} for i in range(1001)]),
              "elementos demais"),
         ]
         for bad_doc, label in bad_docs:
@@ -362,6 +362,91 @@ class CanvasTests(Base):
         st, raw = self.put_doc("deadbeefdeadbeef", EMPTY_DOC)
         self.assertEqual(st, 404)
         self.assertEqual(json.loads(raw)["error"]["code"], "not_found")
+
+    def test_draw_and_shape_elements(self):
+        canvas = self.create()
+        canvas_id = canvas["id"]
+
+        def doc(*elements):
+            return {"version": 1, "elements": list(elements)}
+
+        def draw(**data):
+            base = {"points": [[0, 0], [10.04, 5.06, 0.555], [20, 2]]}
+            base.update(data)
+            return {"id": "draw_001", "type": "draw", "x": 10, "y": 20,
+                    "w": 20, "h": 6, "color": "#7C93FF", "data": base}
+
+        def shape(**data):
+            base = {"kind": "rect"}
+            base.update(data)
+            return {"id": "shape_01", "type": "shape", "x": -5, "y": 0,
+                    "w": 1, "h": 40, "data": base}
+
+        st, raw = self.put_doc(canvas_id, doc(
+            draw(size="xl", dash="dotted", opacity=0.5),
+            shape(fill="semi", dash="dashed"),
+            {"id": "arrow_01", "type": "shape", "w": 100, "h": 1,
+             "data": {"kind": "arrow", "points": [[0, 0.04], [100, 1]],
+                      "fill": "solid"}},
+        ))
+        self.assertEqual(st, 200, raw)
+        elements = json.loads(raw)["doc"]["elements"]
+        self.assertEqual(elements[0]["data"], {
+            "points": [[0.0, 0.0], [10.0, 5.1, 0.56], [20.0, 2.0]],
+            "size": "xl", "dash": "dotted", "opacity": 0.5,
+        })
+        self.assertEqual(elements[0]["color"], "#7c93ff")
+        self.assertEqual(elements[1]["data"], {
+            "kind": "rect", "fill": "semi", "dash": "dashed",
+            "size": "m", "opacity": 1.0,
+        })
+        self.assertEqual(elements[1]["w"], 1)
+        # linha/seta guarda dois pontos e nao tem preenchimento
+        self.assertEqual(elements[2]["data"], {
+            "kind": "arrow", "points": [[0.0, 0.0], [100.0, 1.0]],
+            "size": "m", "dash": "solid", "opacity": 1.0,
+        })
+
+        # tracos longos ate o limite passam; acima dele nao
+        many = [[i % 100, i % 50] for i in range(5_000)]
+        st, raw = self.put_doc(canvas_id, doc(draw(points=many)))
+        self.assertEqual(st, 200, raw)
+
+        bad = [
+            (draw(points=many + [[1, 1]]), "pontos demais"),
+            (draw(points=[]), "sem pontos"),
+            (draw(points="0,0"), "pontos em texto"),
+            ({"id": "draw_001", "type": "draw", "data": {}}, "pontos ausentes"),
+            (draw(points=[["1", 2]]), "ponto nao numerico"),
+            (draw(points=[[True, 2]]), "ponto booleano"),
+            (draw(points=[[1]]), "ponto curto"),
+            (draw(points=[[1, 2, 0.5, 9]]), "ponto longo"),
+            (draw(points=[[-1, 2]]), "ponto negativo"),
+            (draw(points=[[1, 20_001]]), "ponto longe"),
+            (draw(points=[[1, 2, 1.5]]), "pressao"),
+            (draw(points=[[float("nan"), 2]]), "nan"),
+            (draw(size="xxl"), "espessura"),
+            (draw(opacity=0), "opacidade baixa"),
+            (draw(opacity=1.5), "opacidade alta"),
+            (draw(dash="wavy"), "traco"),
+            (shape(kind="star"), "forma"),
+            (shape(kind=None), "forma ausente"),
+            (shape(fill="pattern"), "preenchimento"),
+            (shape(kind="line"), "linha sem pontos"),
+            (shape(kind="arrow", points=[[0, 0], [1, 1], [2, 2]]), "seta com 3 pontos"),
+            (shape(kind="line", points=[[0, 0, 0.5], [1, 1]]), "linha com pressao"),
+            (dict(shape(), w=0), "largura zero"),
+            (dict(shape(), h=20_001), "altura grande"),
+        ]
+        for element, label in bad:
+            with self.subTest(label=label):
+                st, raw = self.put_doc(canvas_id, doc(element))
+                self.assertEqual(st, 400, raw)
+                self.assertEqual(json.loads(raw)["error"]["code"], "invalid")
+
+        # documentos antigos (so elementos de bloco) continuam validos
+        st, raw = self.put_doc(canvas_id, doc(note_element()))
+        self.assertEqual(st, 200, raw)
 
     def test_malicious_canvas_ids_never_touch_disk(self):
         for bad_id in ("../x", "abc", "A" * 16, "a" * 33,

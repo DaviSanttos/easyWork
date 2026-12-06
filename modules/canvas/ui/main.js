@@ -1,8 +1,10 @@
-// Canvas pessoal: palco com pan/zoom, post-its, texto, kanban, planilha e blocos.
+// Canvas pessoal: palco com pan/zoom, post-its, texto, kanban, planilha, blocos
+// e desenho livre (caneta, formas, linhas e setas em SVG dentro do mundo).
 //
 // Fonte da verdade: state.doc (o mesmo Doc que vai no PUT /doc). O DOM e
 // reconstruido por renderDoc() apenas em mudancas estruturais; durante drag e
-// resize so style.left/top/width/height mudam. O historico guarda snapshots do
+// resize so style.left/top/width/height mudam; durante um traco de caneta so o
+// rascunho SVG (cv-draft) e atualizado, uma vez por frame. O historico guarda snapshots do
 // doc em JSON, e o autosave nunca empurra snapshot.
 
 import { fill, h, modal } from "/web/ui.js";
@@ -11,7 +13,9 @@ const CSS_HREF = "/modules/canvas/ui/main.css";
 const API_PREFIX = "/api/m/canvas";
 const AUTOSAVE_MS = 600;
 const MAX_HISTORY = 50;
-const MAX_ELEMENTS = 300;
+const MAX_ELEMENTS = 1000;
+const DRAWN_MAX = 20000;
+const MAX_DRAW_POINTS = 5000;
 const SNAP_SIZE = 20;
 const MIN_W = 120;
 const MIN_H = 80;
@@ -43,27 +47,68 @@ const COLORS = [
   { hex: "#ffa46b", name: "Laranja" },
 ];
 
+// "Tinta" segue a cor do texto do tema; no documento vira este hex reservado.
+const INK = "#1f2328";
+const INK_SWATCH = { hex: INK, name: "Tinta" };
+const STROKE_SIZES = { s: 2, m: 4, l: 8, xl: 14 };
+const SIZE_OPTIONS = [["s", "P", "Fino"], ["m", "M", "Médio"], ["l", "G", "Grosso"], ["xl", "GG", "Muito grosso"]];
+const FILL_OPTIONS = [["none", "Vazio"], ["semi", "Véu"], ["solid", "Cheio"]];
+const DASH_OPTIONS = [["solid", "Contínuo"], ["dashed", "Tracejado"], ["dotted", "Pontilhado"]];
+const SHAPE_KINDS = ["rect", "ellipse", "diamond", "line", "arrow"];
+const LINE_KINDS = ["line", "arrow"];
+const SHAPE_LABELS = { rect: "Retângulo", ellipse: "Elipse", diamond: "Losango", line: "Linha", arrow: "Seta" };
+const DEFAULT_STYLE = { color: INK, size: "m", fill: "none", dash: "solid", opacity: 1 };
+const STYLE_KEY = "ew.canvas.drawStyle";
+const CLIP_MARK = "easywork-canvas";
+const PASTE_STEP = 20;
+
+// Ferramentas do palco: [id, rotulo, tecla, icone].
+const TOOLS = [
+  ["select", "Selecionar", "V", "select"],
+  ["hand", "Mão", "H", "hand"],
+  ["pen", "Caneta", "P", "draw"],
+  ["eraser", "Borracha", "E", "eraser"],
+  ["rect", "Retângulo", "R", "rect"],
+  ["ellipse", "Elipse", "O", "ellipse"],
+  ["diamond", "Losango", "G", "diamond"],
+  ["line", "Linha", "L", "line"],
+  ["arrow", "Seta", "A", "arrow"],
+];
+const TOOL_KEYS = { v: "select", h: "hand", p: "pen", d: "pen", e: "eraser", r: "rect", o: "ellipse", g: "diamond", l: "line", a: "arrow" };
+
 const TYPE_META = {
   note: { label: "Nota", w: 260, h: 200, color: "#f2c94c" },
   text: { label: "Texto", w: 320, h: 120, color: "#7c93ff" },
   kanban: { label: "Kanban", w: 560, h: 340, color: "#7c93ff" },
   sheet: { label: "Planilha", w: 560, h: 340, color: "#6fcf97" },
   frame: { label: "Bloco", w: 620, h: 420, color: "#8b93a7" },
+  draw: { label: "Traço", w: 1, h: 1, color: INK },
+  shape: { label: "Forma", w: 160, h: 100, color: INK },
 };
 
-const TYPE_ORDER = ["note", "text", "kanban", "sheet", "frame"];
+const TYPE_ORDER = ["note", "text", "kanban", "sheet", "frame", "draw", "shape"];
 
 const SHORTCUTS = [
+  ["V H P E", "Selecionar, mão, caneta (ou D), borracha"],
+  ["R O G", "Retângulo, elipse, losango"],
+  ["L A", "Linha, seta"],
+  ["T N", "Texto / nota no cursor"],
+  ["Shift", "Formas: quadrado, círculo, 45°"],
+  ["Arrastar no vazio", "Seleção por área"],
+  ["Shift+clique", "Alternar na seleção"],
+  ["Ctrl+A", "Selecionar tudo"],
+  ["Ctrl+C / Ctrl+X", "Copiar / recortar"],
+  ["Ctrl+V", "Colar (texto vira nota)"],
   ["Delete", "Excluir seleção"],
   ["Ctrl+D", "Duplicar"],
   ["Ctrl+Z", "Desfazer"],
   ["Ctrl+Shift+Z", "Refazer"],
   ["Ctrl+Y", "Refazer"],
   ["Ctrl+S", "Salvar agora"],
-  ["Esc", "Desselecionar"],
+  ["Esc", "Voltar à seleção / desselecionar"],
   ["Setas", "Mover 1px (Shift: 10px)"],
   ["Ctrl+= / Ctrl+-", "Zoom"],
-  ["Espaço + arrastar", "Mover o canvas"],
+  ["Espaço + arrastar", "Mover o canvas (ou ferramenta H)"],
 ];
 
 let dispose = null;
@@ -75,6 +120,74 @@ function ensureCss() {
   link.href = CSS_HREF;
   link.dataset.ewCss = "canvas";
   document.head.append(link);
+}
+
+// Icones de traco fino desenhados via DOM (nunca innerHTML). Cada icone e uma
+// lista de paths num viewBox 24x24; a cor vem de currentColor.
+const SVG_NS = "http://www.w3.org/2000/svg";
+const ICONS = {
+  mark: ["M12 2.5v5", "M12 16.5v5", "M2.5 12h5", "M16.5 12h5", "M15.5 12a3.5 3.5 0 1 1-7 0a3.5 3.5 0 1 1 7 0"],
+  note: ["M5 4h10l4 4v12H5z", "M15 4v4h4", "M8.5 12.5h7", "M8.5 16h4.5"],
+  text: ["M5 7V5h14v2", "M12 5v14", "M9 19h6"],
+  kanban: ["M4 4.5h4.5v15H4z", "M10.75 4.5h4.5v10h-4.5z", "M17.5 4.5H20v6.5h-2.5"],
+  sheet: ["M4 5h16v14H4z", "M4 10h16", "M4 14.5h16", "M9.5 5v14"],
+  frame: ["M4 8.5V4h4.5", "M15.5 4H20v4.5", "M20 15.5V20h-4.5", "M8.5 20H4v-4.5"],
+  undo: ["M9 14.5 4.5 10 9 5.5", "M4.5 10H14a5.5 5.5 0 0 1 0 11h-2.5"],
+  redo: ["M15 14.5 19.5 10 15 5.5", "M19.5 10H10a5.5 5.5 0 0 0 0 11h2.5"],
+  minus: ["M6 12h12"],
+  plus: ["M12 6v12", "M6 12h12"],
+  fit: ["M4 9V4h5", "M15 4h5v5", "M20 15v5h-5", "M9 20H4v-5", "M9.5 9.5h5v5h-5z"],
+  panel: ["M4 5h16v14H4z", "M14.5 5v14", "M16.75 9h1", "M16.75 12h1"],
+  close: ["M7 7l10 10", "M17 7 7 17"],
+  pencil: ["M4.5 19.5h4l10.5-10.5-4-4L4.5 15.5z", "M13 7l4 4"],
+  copy: ["M9 9h10.5v10.5H9z", "M15 9V4.5H4.5V15H9"],
+  trash: ["M5 7h14", "M9.5 7V4.5h5V7", "M7 7l1 12.5h8L17 7"],
+  grip: ["M9 6h.01", "M15 6h.01", "M9 12h.01", "M15 12h.01", "M9 18h.01", "M15 18h.01"],
+  row: ["M4 6h16v12H4z", "M4 12h16"],
+  col: ["M6 4h12v16H6z", "M12 4v16"],
+  select: ["M5.5 3.5l12.5 7-5.4 1.5-2.6 5.5z", "M12.6 12l4.4 5.5"],
+  hand: ["M8 12.5V6.5a1.5 1.5 0 0 1 3 0V11", "M11 10.5V5a1.5 1.5 0 0 1 3 0v5.5", "M14 10.5V7a1.5 1.5 0 0 1 3 0v7a6 6 0 0 1-6 6h-.6a5.4 5.4 0 0 1-4.5-2.4L4.6 14.3a1.5 1.5 0 0 1 2.4-1.8L8 14"],
+  draw: ["M3.5 17.5c2.5-7 4.6-10 6.4-10 2.1 0 1.2 7 3.5 7 1.9 0 2.7-4.6 4.4-6.3.8-.8 1.7-.9 2.7-.7"],
+  eraser: ["M9 19.5h10.5", "M4.7 14.3l9.1-9.1a1.8 1.8 0 0 1 2.6 0l2.4 2.4a1.8 1.8 0 0 1 0 2.6L10.6 18.4a3.5 3.5 0 0 1-2.5 1.1H8a3.5 3.5 0 0 1-2.5-1L4.7 17a1.9 1.9 0 0 1 0-2.7z", "M9 10l5 5"],
+  rect: ["M4.5 6.5h15v11h-15z"],
+  ellipse: ["M20 12c0 3.6-3.6 6.5-8 6.5S4 15.6 4 12s3.6-6.5 8-6.5 8 2.9 8 6.5z"],
+  diamond: ["M12 3.5l8.5 8.5-8.5 8.5L3.5 12z"],
+  line: ["M5 19 19 5"],
+  arrow: ["M5 19 19 5", "M10.5 5H19v8.5"],
+  shape: ["M4 10.5h8.5V19H4z", "M20 8.5a4 4 0 1 1-8 0a4 4 0 1 1 8 0"],
+};
+
+function icon(name, size = 16) {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("width", String(size));
+  svg.setAttribute("height", String(size));
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", name === "grip" ? "3" : "1.6");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("focusable", "false");
+  svg.setAttribute("class", `cv-ico cv-ico-${name}`);
+  for (const d of ICONS[name] || []) {
+    const path = document.createElementNS(SVG_NS, "path");
+    path.setAttribute("d", d);
+    svg.append(path);
+  }
+  return svg;
+}
+
+// Rotulo de coluna estilo planilha: 0 -> A, 25 -> Z, 26 -> AA.
+function colName(index) {
+  let n = index + 1;
+  let out = "";
+  while (n > 0) {
+    const rem = (n - 1) % 26;
+    out = String.fromCharCode(65 + rem) + out;
+    n = Math.floor((n - 1) / 26);
+  }
+  return out;
 }
 
 function clamp(value, min, max) {
@@ -268,13 +381,20 @@ function normalizeElement(raw) {
     };
   } else if (type === "kanban") normalizedData = normalizeKanban(data);
   else if (type === "sheet") normalizedData = normalizeSheet(data);
+  const drawn = type === "draw" || type === "shape";
+  const w = drawn ? round1(clamp(Number(raw.w) || 1, 1, DRAWN_MAX)) : clampInt(Number(raw.w) || meta.w, MIN_W, MAX_W);
+  const hh = drawn ? round1(clamp(Number(raw.h) || 1, 1, DRAWN_MAX)) : clampInt(Number(raw.h) || meta.h, MIN_H, MAX_H);
+  if (drawn) {
+    normalizedData = normalizeDrawnData(type, data, w, hh);
+    if (!normalizedData) return null;
+  }
   return {
     id: typeof raw.id === "string" && raw.id ? raw.id : uid(),
     type,
     x: Number.isFinite(Number(raw.x)) ? clampInt(Number(raw.x), -COORD_LIMIT, COORD_LIMIT) : 0,
     y: Number.isFinite(Number(raw.y)) ? clampInt(Number(raw.y), -COORD_LIMIT, COORD_LIMIT) : 0,
-    w: clampInt(Number(raw.w) || meta.w, MIN_W, MAX_W),
-    h: clampInt(Number(raw.h) || meta.h, MIN_H, MAX_H),
+    w,
+    h: hh,
     z: clampInt(Number(raw.z) || 0, 0, 100000),
     color: isHex(raw.color) ? raw.color : meta.color,
     title: String(raw.title == null ? "" : raw.title).slice(0, MAX_ELEMENT_TITLE),
@@ -289,6 +409,269 @@ function normalizeDoc(raw) {
     ? src.elements.slice(0, MAX_ELEMENTS).map(normalizeElement).filter(Boolean)
     : [];
   return { version: 1, view: normalizeView(src.view), elements };
+}
+
+// --- desenho: dados e geometria (funcoes puras) -----------------------------
+
+function isDrawn(element) {
+  return !!element && (element.type === "draw" || element.type === "shape");
+}
+
+function round1(value) {
+  return Math.round(value * 10) / 10;
+}
+
+function round2(value) {
+  return Math.round(value * 100) / 100;
+}
+
+function strokeWidth(data) {
+  return STROKE_SIZES[data && data.size] || STROKE_SIZES.m;
+}
+
+function isClosedShape(element) {
+  return element.type === "shape" && !LINE_KINDS.includes(element.data.kind);
+}
+
+function normalizePoints(raw, max, pressure) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const point of raw) {
+    if (out.length >= max) break;
+    if (!Array.isArray(point) || point.length < 2) continue;
+    const x = Number(point[0]);
+    const y = Number(point[1]);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    const clean = [round1(clamp(x, 0, DRAWN_MAX)), round1(clamp(y, 0, DRAWN_MAX))];
+    if (pressure && point.length > 2 && Number.isFinite(Number(point[2]))) {
+      clean.push(round2(clamp(Number(point[2]), 0, 1)));
+    }
+    out.push(clean);
+  }
+  return out;
+}
+
+function normalizeStrokeStyle(data) {
+  const opacity = Number(data.opacity);
+  return {
+    size: Object.prototype.hasOwnProperty.call(STROKE_SIZES, data.size) ? data.size : "m",
+    dash: DASH_OPTIONS.some(([id]) => id === data.dash) ? data.dash : "solid",
+    opacity: Number.isFinite(opacity) ? round2(clamp(opacity, 0.1, 1)) : 1,
+  };
+}
+
+// Devolve null quando nao da para salvar (o elemento e descartado).
+function normalizeDrawnData(type, data, w, h) {
+  const style = normalizeStrokeStyle(data);
+  if (type === "draw") {
+    const points = normalizePoints(data.points, MAX_DRAW_POINTS, true);
+    if (!points.length) return null;
+    return { ...style, points };
+  }
+  if (!SHAPE_KINDS.includes(data.kind)) return null;
+  if (LINE_KINDS.includes(data.kind)) {
+    let points = normalizePoints(data.points, 2, false);
+    if (points.length !== 2) points = [[0, 0], [round1(w), round1(h)]];
+    return { ...style, kind: data.kind, points };
+  }
+  return {
+    ...style,
+    kind: data.kind,
+    fill: FILL_OPTIONS.some(([id]) => id === data.fill) ? data.fill : "none",
+  };
+}
+
+// Douglas-Peucker iterativo: tira pontos redundantes sem mudar o desenho.
+function simplifyPoints(points, epsilon) {
+  if (points.length < 3) return points.slice();
+  const keep = new Uint8Array(points.length);
+  keep[0] = 1;
+  keep[points.length - 1] = 1;
+  const stack = [[0, points.length - 1]];
+  while (stack.length) {
+    const [a, b] = stack.pop();
+    const [ax, ay] = points[a];
+    const [bx, by] = points[b];
+    const dx = bx - ax;
+    const dy = by - ay;
+    const len = Math.hypot(dx, dy) || 1;
+    let best = -1;
+    let bestDist = epsilon;
+    for (let i = a + 1; i < b; i += 1) {
+      const [px, py] = points[i];
+      const dist = Math.abs(dy * px - dx * py + bx * ay - by * ax) / len;
+      if (dist > bestDist) { bestDist = dist; best = i; }
+    }
+    if (best >= 0) {
+      keep[best] = 1;
+      stack.push([a, best], [best, b]);
+    }
+  }
+  return points.filter((_, i) => keep[i]);
+}
+
+function fmt(n) {
+  return String(Math.round(n * 10) / 10);
+}
+
+// Caminho suave: quadraticas passando pelos pontos medios entre amostras.
+function smoothPath(points, closed = false) {
+  if (!points.length) return "";
+  const [x0, y0] = points[0];
+  if (points.length === 1) return `M${fmt(x0)} ${fmt(y0)}l0.01 0`;
+  if (points.length === 2) {
+    return `M${fmt(x0)} ${fmt(y0)}L${fmt(points[1][0])} ${fmt(points[1][1])}${closed ? "Z" : ""}`;
+  }
+  let d = `M${fmt(x0)} ${fmt(y0)}`;
+  for (let i = 1; i < points.length - 1; i += 1) {
+    const [x, y] = points[i];
+    const [nx, ny] = points[i + 1];
+    d += `Q${fmt(x)} ${fmt(y)} ${fmt((x + nx) / 2)} ${fmt((y + ny) / 2)}`;
+  }
+  const last = points[points.length - 1];
+  return `${d}L${fmt(last[0])} ${fmt(last[1])}${closed ? "Z" : ""}`;
+}
+
+// Traco de caneta com pressao vira um contorno preenchido de largura variavel.
+function pressureOutline(points, width) {
+  if (points.length < 2) return "";
+  const left = [];
+  const right = [];
+  for (let i = 0; i < points.length; i += 1) {
+    const prev = points[Math.max(0, i - 1)];
+    const next = points[Math.min(points.length - 1, i + 1)];
+    let nx = -(next[1] - prev[1]);
+    let ny = next[0] - prev[0];
+    const len = Math.hypot(nx, ny) || 1;
+    nx /= len;
+    ny /= len;
+    const p = points[i].length > 2 ? points[i][2] : 0.5;
+    const r = (width / 2) * (0.3 + p * 1.1);
+    left.push([points[i][0] + nx * r, points[i][1] + ny * r]);
+    right.push([points[i][0] - nx * r, points[i][1] - ny * r]);
+  }
+  return smoothPath(left.concat(right.reverse()), true);
+}
+
+function arrowHead(x1, y1, x2, y2, width) {
+  const angle = Math.atan2(y2 - y1, x2 - x1);
+  const len = Math.min(Math.max(10, width * 3.2), Math.hypot(x2 - x1, y2 - y1) * 0.6 || 10);
+  const spread = Math.PI / 7;
+  return [
+    [x2 - len * Math.cos(angle - spread), y2 - len * Math.sin(angle - spread)],
+    [x2, y2],
+    [x2 - len * Math.cos(angle + spread), y2 - len * Math.sin(angle + spread)],
+  ];
+}
+
+// Contorno de um elemento desenhado em coordenadas locais: polilinhas para
+// hit-test e para o SVG. closed indica forma fechada (pode ter preenchimento).
+function drawnGeometry(element) {
+  const { w, h, data } = element;
+  if (element.type === "draw") return { lines: [data.points], closed: false };
+  if (data.kind === "rect") return { lines: [[[0, 0], [w, 0], [w, h], [0, h], [0, 0]]], closed: true };
+  if (data.kind === "diamond") {
+    return { lines: [[[w / 2, 0], [w, h / 2], [w / 2, h], [0, h / 2], [w / 2, 0]]], closed: true };
+  }
+  if (data.kind === "ellipse") {
+    const ring = [];
+    for (let i = 0; i <= 40; i += 1) {
+      const t = (i / 40) * Math.PI * 2;
+      ring.push([w / 2 + (w / 2) * Math.cos(t), h / 2 + (h / 2) * Math.sin(t)]);
+    }
+    return { lines: [ring], closed: true };
+  }
+  const [[x1, y1], [x2, y2]] = data.points;
+  const lines = [[[x1, y1], [x2, y2]]];
+  if (data.kind === "arrow") lines.push(arrowHead(x1, y1, x2, y2, strokeWidth(data)));
+  return { lines, closed: false };
+}
+
+function drawnPathD(element) {
+  const { w, h, data } = element;
+  if (element.type === "draw") {
+    const usePressure = data.dash === "solid" && data.points.length > 1 && data.points.some((p) => p.length > 2);
+    return usePressure ? pressureOutline(data.points, strokeWidth(data)) : smoothPath(data.points);
+  }
+  if (data.kind === "ellipse") {
+    const rx = fmt(w / 2);
+    const ry = fmt(h / 2);
+    return `M0 ${fmt(h / 2)}A${rx} ${ry} 0 1 0 ${fmt(w)} ${fmt(h / 2)}A${rx} ${ry} 0 1 0 0 ${fmt(h / 2)}Z`;
+  }
+  const { lines, closed } = drawnGeometry(element);
+  return lines.map((line) => line.map(([x, y], i) => `${i ? "L" : "M"}${fmt(x)} ${fmt(y)}`).join("") + (closed ? "Z" : "")).join("");
+}
+
+function segmentDistance(px, py, ax, ay, bx, by) {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const len2 = dx * dx + dy * dy;
+  let t = len2 ? ((px - ax) * dx + (py - ay) * dy) / len2 : 0;
+  t = clamp(t, 0, 1);
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
+
+function pointInPolygon(px, py, ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    if ((yi > py) !== (yj > py) && px < ((xj - xi) * (py - yi)) / (yj - yi || 1e-9) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+// Hit-test que segue o traco (nao so a caixa): ponto do mundo a ate radius.
+function hitDrawn(element, wx, wy, radius) {
+  const half = strokeWidth(element.data) / 2;
+  const reach = radius + half;
+  const lx = wx - element.x;
+  const ly = wy - element.y;
+  if (lx < -reach - 2 || ly < -reach - 2 || lx > element.w + reach + 2 || ly > element.h + reach + 2) return false;
+  const { lines, closed } = drawnGeometry(element);
+  for (const line of lines) {
+    if (line.length === 1 && Math.hypot(lx - line[0][0], ly - line[0][1]) <= reach) return true;
+    for (let i = 1; i < line.length; i += 1) {
+      const [ax, ay] = line[i - 1];
+      const [bx, by] = line[i];
+      if (segmentDistance(lx, ly, ax, ay, bx, by) <= reach) return true;
+    }
+  }
+  return closed && element.data.fill !== "none" && pointInPolygon(lx, ly, lines[0]);
+}
+
+function svgEl(tag, attrs = {}) {
+  const node = document.createElementNS(SVG_NS, tag);
+  for (const [key, value] of Object.entries(attrs)) {
+    if (value != null) node.setAttribute(key, String(value));
+  }
+  return node;
+}
+
+function dashArray(data) {
+  const width = strokeWidth(data);
+  if (data.dash === "dashed") return `${fmt(width * 2.5)} ${fmt(width * 2)}`;
+  if (data.dash === "dotted") return `0 ${fmt(width * 2)}`;
+  return null;
+}
+
+function loadStyle() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STYLE_KEY) || "null");
+    if (raw && typeof raw === "object") {
+      const style = normalizeStrokeStyle(raw);
+      return {
+        ...style,
+        color: isHex(raw.color) ? raw.color.toLowerCase() : DEFAULT_STYLE.color,
+        fill: FILL_OPTIONS.some(([id]) => id === raw.fill) ? raw.fill : "none",
+      };
+    }
+  } catch { /* armazenamento indisponivel */ }
+  return { ...DEFAULT_STYLE };
+}
+
+function saveStyle(style) {
+  try { localStorage.setItem(STYLE_KEY, JSON.stringify(style)); } catch { /* sem armazenamento */ }
 }
 
 export async function mount(el, ctx) {
@@ -327,6 +710,14 @@ export async function mount(el, ctx) {
     space: false,
     gesture: null,
     disposed: false,
+    tool: "select",
+    style: loadStyle(),
+    clipboard: null,
+    paste: null,
+    copyText: "",
+    pasteHandled: false,
+    clipPending: null,
+    pointer: { x: 0, y: 0, inside: false },
   };
 
   const historyFields = new WeakSet();
@@ -336,6 +727,7 @@ export async function mount(el, ctx) {
   // --- shell ---------------------------------------------------------------
 
   const addBtns = new Map();
+  const toolBtns = new Map();
   const titleLabel = h("span", { class: "cv-toolbar-title" }, "Canvas");
   const zoomLabel = h("span", { class: "cv-zoom-label", "aria-live": "off" }, "—");
   const statusBtn = h("button", {
@@ -349,57 +741,78 @@ export async function mount(el, ctx) {
   const undoBtn = h("button", {
     type: "button", class: "cv-btn cv-icon", title: "Desfazer (Ctrl+Z)",
     "aria-label": "Desfazer", onclick: () => undo(),
-  }, "↶");
+  }, icon("undo"));
   const redoBtn = h("button", {
     type: "button", class: "cv-btn cv-icon", title: "Refazer (Ctrl+Shift+Z)",
     "aria-label": "Refazer", onclick: () => redo(),
-  }, "↷");
+  }, icon("redo"));
   const zoomOutBtn = h("button", {
     type: "button", class: "cv-btn cv-icon", title: "Diminuir zoom (Ctrl+-)",
     "aria-label": "Diminuir zoom", onclick: () => zoomBy(1 / 1.2),
-  }, "−");
+  }, icon("minus", 14));
   const zoomInBtn = h("button", {
     type: "button", class: "cv-btn cv-icon", title: "Aumentar zoom (Ctrl+=)",
     "aria-label": "Aumentar zoom", onclick: () => zoomBy(1.2),
-  }, "+");
+  }, icon("plus", 14));
   const fitBtn = h("button", {
-    type: "button", class: "cv-btn", title: "Ajustar o conteúdo à tela",
+    type: "button", class: "cv-btn cv-icon", title: "Ajustar o conteúdo à tela",
     "aria-label": "Ajustar canvas", onclick: () => fitView(),
-  }, "Ajustar");
+  }, icon("fit"));
   const inspectorBtn = h("button", {
-    type: "button", class: "cv-btn", title: "Mostrar ou esconder o inspetor",
+    type: "button", class: "cv-btn cv-insp-toggle", title: "Mostrar ou esconder o inspetor",
     "aria-label": "Alternar inspetor", "aria-pressed": "true",
     onclick: () => toggleInspector(),
-  }, "Inspetor");
+  }, icon("panel"), h("span", { class: "cv-btn-label" }, "Inspetor"));
 
   function addButton(type, label) {
     const button = h("button", {
       type: "button",
-      class: "cv-btn",
+      class: "cv-btn cv-tool",
       title: `Adicionar ${label}`,
       "aria-label": `Adicionar ${label}`,
+      "data-type": type,
       onclick: () => addElement(type),
-    }, `+ ${label}`);
+    }, icon(type), h("span", { class: "cv-btn-label" }, label));
     addBtns.set(type, button);
     return button;
   }
 
+  function toolButton([id, label, key, glyph]) {
+    const button = h("button", {
+      type: "button",
+      class: "cv-btn cv-icon cv-pick",
+      title: `${label} (${key})`,
+      "aria-label": label,
+      "aria-pressed": id === state.tool ? "true" : "false",
+      "data-tool": id,
+      onclick: () => setTool(id),
+    }, icon(glyph), h("span", { class: "cv-pick-key", "aria-hidden": "true" }, key));
+    toolBtns.set(id, button);
+    return button;
+  }
+
+  const toolTray = h("div", { class: "cv-tgroup cv-tool-tray", role: "group", "aria-label": "Ferramentas de desenho" },
+    ...TOOLS.slice(0, 2).map(toolButton),
+    h("span", { class: "cv-tray-sep", "aria-hidden": "true" }),
+    ...TOOLS.slice(2, 4).map(toolButton),
+    h("span", { class: "cv-tray-sep", "aria-hidden": "true" }),
+    ...TOOLS.slice(4).map(toolButton));
+
   const toolbar = h("div", { class: "cv-toolbar", role: "toolbar", "aria-label": "Barra do canvas" },
-    h("div", { class: "cv-tgroup" },
-      titleLabel,
-      h("span", { class: "cv-sep", "aria-hidden": "true" })),
-    h("div", { class: "cv-tgroup cv-add-group" },
+    h("div", { class: "cv-tgroup cv-ident" },
+      h("span", { class: "cv-mark", "aria-hidden": "true" }, icon("mark", 18)),
+      titleLabel),
+    h("div", { class: "cv-tgroup cv-add-group", role: "group", "aria-label": "Adicionar elemento" },
       addButton("note", "Nota"),
       addButton("text", "Texto"),
       addButton("kanban", "Kanban"),
       addButton("sheet", "Planilha"),
       addButton("frame", "Bloco")),
-    h("span", { class: "cv-sep", "aria-hidden": "true" }),
-    h("div", { class: "cv-tgroup" },
-      zoomOutBtn, zoomLabel, zoomInBtn, fitBtn),
-    h("span", { class: "cv-sep", "aria-hidden": "true" }),
-    h("div", { class: "cv-tgroup" }, undoBtn, redoBtn),
+    toolTray,
     h("span", { class: "cv-spacer" }),
+    h("div", { class: "cv-tgroup cv-seg", role: "group", "aria-label": "Histórico" }, undoBtn, redoBtn),
+    h("div", { class: "cv-tgroup cv-seg cv-zoom", role: "group", "aria-label": "Zoom" },
+      zoomOutBtn, zoomLabel, zoomInBtn, fitBtn),
     statusBtn,
     inspectorBtn);
 
@@ -414,9 +827,9 @@ export async function mount(el, ctx) {
   });
   const newBtn = h("button", {
     type: "button",
-    class: "cv-btn cv-primary cv-new",
+    class: "cv-btn cv-new",
     onclick: () => createCanvas(),
-  }, "+ Novo canvas");
+  }, icon("plus", 14), h("span", null, "Novo canvas"));
   const railList = h("div", { class: "cv-rail-list", role: "list", "aria-label": "Canvases" });
   const rail = h("aside", { class: "cv-rail", "aria-label": "Canvases" },
     h("div", { class: "cv-rail-head" },
@@ -429,7 +842,7 @@ export async function mount(el, ctx) {
   const world = h("div", { class: "cv-world" });
   const overlay = h("div", { class: "cv-stage-overlay" });
   const stage = h("div", {
-    class: "cv-stage", tabindex: "0", "aria-label": "Palco do canvas",
+    class: "cv-stage cv-tool-select", tabindex: "0", "aria-label": "Palco do canvas",
   }, world, overlay);
   const inspector = h("aside", { class: "cv-inspector", "aria-label": "Inspetor" });
   const body = h("div", { class: "cv-body" }, rail, stage, inspector);
@@ -669,14 +1082,13 @@ export async function mount(el, ctx) {
     const view = state.doc.view;
     world.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`;
     stage.classList.toggle("cv-grid-on", !!view.grid);
-    if (view.grid) {
-      const size = `${SNAP_SIZE * view.zoom}px ${SNAP_SIZE * view.zoom}px`;
-      stage.style.backgroundSize = size;
-      stage.style.backgroundPosition = `${view.x}px ${view.y}px`;
-    } else {
-      stage.style.backgroundSize = "";
-      stage.style.backgroundPosition = "";
-    }
+    // A grade (menor a cada SNAP_SIZE, maior a cada 5) e desenhada no CSS;
+    // aqui so passam a escala e a origem do mundo.
+    stage.style.setProperty("--cv-cell", `${SNAP_SIZE * view.zoom}px`);
+    stage.style.setProperty("--cv-ox", `${view.x}px`);
+    stage.style.setProperty("--cv-oy", `${view.y}px`);
+    // Abaixo de 60% a grade menor vira ruido: fica so a maior.
+    stage.classList.toggle("cv-grid-coarse", view.zoom < 0.6);
     zoomLabel.textContent = `${Math.round(view.zoom * 100)}%`;
     zoomOutBtn.disabled = !state.doc || view.zoom <= MIN_ZOOM + 0.001;
     zoomInBtn.disabled = !state.doc || view.zoom >= MAX_ZOOM - 0.001;
@@ -777,7 +1189,7 @@ export async function mount(el, ctx) {
       fill(railList, h("div", { class: "cv-rail-note" }, "Nenhum canvas com esse título."));
       return;
     }
-    const rows = items.map((canvas) => {
+    const rows = items.map((canvas, index) => {
       const current = state.current && state.current.id === canvas.id;
       const item = h("div", {
         class: `cv-rail-item${current ? " on" : ""}`,
@@ -812,6 +1224,7 @@ export async function mount(el, ctx) {
           else if (e.key === "Escape") { e.preventDefault(); cancel(); }
         });
         input.addEventListener("blur", commit);
+        item.classList.add("is-renaming");
         item.append(input);
       } else {
         const open = h("button", {
@@ -829,18 +1242,21 @@ export async function mount(el, ctx) {
             type: "button", class: "cv-rail-act", title: "Renomear canvas",
             "aria-label": `Renomear ${canvas.title || "canvas"}`,
             onclick: (e) => { e.stopPropagation(); startRename(canvas.id); },
-          }, "Renomear"),
+          }, icon("pencil", 14)),
           h("button", {
             type: "button", class: "cv-rail-act", title: "Duplicar canvas",
             "aria-label": `Duplicar ${canvas.title || "canvas"}`,
             onclick: (e) => { e.stopPropagation(); duplicateCanvas(canvas.id); },
-          }, "Duplicar"),
+          }, icon("copy", 14)),
           h("button", {
             type: "button", class: "cv-rail-act danger", title: "Excluir canvas",
             "aria-label": `Excluir ${canvas.title || "canvas"}`,
             onclick: (e) => { e.stopPropagation(); confirmDeleteCanvas(canvas.id); },
-          }, "Excluir"));
-        item.append(open, actions);
+          }, icon("trash", 14)));
+        item.append(
+          h("span", { class: "cv-rail-idx", "aria-hidden": "true" }, String(index + 1).padStart(2, "0")),
+          open,
+          actions);
       }
       return item;
     });
@@ -920,10 +1336,14 @@ export async function mount(el, ctx) {
       return;
     }
     if (!state.current) {
-      fill(overlay, h("div", { class: "cv-overlay-card" },
+      fill(overlay, h("div", { class: "cv-overlay-card cv-titleblock" },
+        h("div", { class: "cv-tb-row" },
+          h("span", { class: "cv-tb-key" }, "Folha"),
+          h("span", { class: "cv-tb-val" }, "00 / 00")),
         h("h2", null, "Nenhum canvas ainda"),
-        h("p", { class: "cv-muted" }, "Crie um canvas para começar a anotar, planejar ou desenhar."),
-        h("button", { type: "button", class: "cv-btn cv-primary", onclick: () => createCanvas() }, "+ Novo canvas")));
+        h("p", { class: "cv-muted" }, "Um canvas é uma folha livre para notas, kanban e planilhas. Fica salvo só nesta máquina."),
+        h("button", { type: "button", class: "cv-btn cv-primary", onclick: () => createCanvas() },
+          icon("plus", 14), h("span", null, "Novo canvas"))));
       overlay.hidden = false;
       return;
     }
@@ -935,9 +1355,20 @@ export async function mount(el, ctx) {
     }
     if (!state.doc.elements.length) {
       overlay.className = "cv-stage-overlay cv-hint";
+      const quick = (type, label) => h("button", {
+        type: "button", class: "cv-btn cv-quick", onclick: () => addElement(type),
+      }, icon(type), h("span", null, label));
       fill(overlay, h("div", { class: "cv-empty-hint" },
-        h("strong", null, "Canvas vazio"),
-        h("span", null, "Clique em + Nota para começar.")));
+        h("span", { class: "cv-origin", "aria-hidden": "true" }, icon("mark", 28)),
+        h("strong", null, "Folha em branco"),
+        h("span", null, "Comece por um elemento; ele aparece no centro da tela."),
+        h("div", { class: "cv-quick-row" },
+          quick("note", "Nota"),
+          quick("kanban", "Kanban"),
+          quick("sheet", "Planilha")),
+        h("span", { class: "cv-empty-keys" },
+          h("kbd", null, "P"), " desenha · ", h("kbd", null, "R"), " retângulo · ",
+          h("kbd", null, "Espaço"), " + arrastar move · ", h("kbd", null, "Ctrl"), " + roda dá zoom")));
       overlay.hidden = false;
       return;
     }
@@ -959,6 +1390,11 @@ export async function mount(el, ctx) {
   function applyColor(node, element) {
     node.style.setProperty("--cv-color", element.color);
     node.style.setProperty("--cv-rgb", hexToRgb(element.color));
+    if (isDrawn(element)) node.style.setProperty("--cv-ink", inkColor(element.color));
+  }
+
+  function inkColor(hex) {
+    return String(hex).toLowerCase() === INK ? "var(--text)" : hex;
   }
 
   function renderDoc(afterRender) {
@@ -1002,6 +1438,10 @@ export async function mount(el, ctx) {
     applyGeometry(node, element);
     applyColor(node, element);
     node.addEventListener("pointerdown", (e) => onElementPointerDown(e, element));
+    node.addEventListener("dblclick", (e) => {
+      if (e.button !== 0 || isActionTarget(e.target) || isDrawn(element)) return;
+      editElement(element);
+    });
     const resize = h("div", { class: "cv-resize", title: "Redimensionar", "aria-hidden": "true" });
     resize.addEventListener("pointerdown", (e) => onResizePointerDown(e, element));
     node.append(resize);
@@ -1015,12 +1455,42 @@ export async function mount(el, ctx) {
     }, element.title || typeLabel(element.type));
     state.titleNodes.set(element.id, title);
     return h("div", { class: "cv-el-head" },
+      h("span", { class: "cv-el-glyph", "aria-hidden": "true" }, icon(element.type, 13)),
       title,
       kindText ? h("span", { class: "cv-el-kind" }, kindText) : null);
   }
 
+  // Campo so entra em edicao quando o elemento ja e a unica selecao (segundo
+  // clique ou duplo clique). O primeiro clique apenas seleciona/arrasta, para
+  // que Delete/Backspace apaguem o elemento em vez de editar o texto.
+  function canEditField(element) {
+    return !!element && state.selection.size === 1 && state.selection.has(element.id);
+  }
+
+  function blurActiveField() {
+    const active = document.activeElement;
+    if (active && active !== document.body && isEditableTarget(active)) active.blur();
+  }
+
+  // Areas internas (colunas do kanban, grade da planilha) nao arrastam o
+  // elemento, mas um clique nelas ainda o seleciona.
+  function onInnerPointerDown(e, element) {
+    e.stopPropagation();
+    if (e.button !== 0 || state.space || isActionTarget(e.target)) return;
+    if (e.shiftKey) toggleSelect(element.id);
+    else if (!state.selection.has(element.id)) selectOnly(element.id);
+  }
+
   function wireElementField(input, element) {
-    input.addEventListener("pointerdown", (e) => e.stopPropagation());
+    input.addEventListener("pointerdown", (e) => {
+      if (!element || e.button !== 0 || state.space || canEditField(element)) {
+        e.stopPropagation();
+        return;
+      }
+      e.preventDefault();
+      blurActiveField();
+      onElementPointerDown(e, element, true);
+    });
     input.addEventListener("focus", () => {
       if (!historyFields.has(input)) {
         historyFields.add(input);
@@ -1031,12 +1501,96 @@ export async function mount(el, ctx) {
     return input;
   }
 
+  // Entra em edicao no primeiro campo do elemento (duplo clique fora do
+  // campo ou Enter com o elemento selecionado).
+  function editElement(element) {
+    const node = element && state.nodes.get(element.id);
+    const field = node && node.querySelector(
+      ".cv-note-text, .cv-text-input, .cv-kb-cardtext, .cv-kb-coltitle, .cv-sh-input");
+    if (!field) return false;
+    if (!state.selection.has(element.id) || state.selection.size !== 1) selectOnly(element.id);
+    field.focus();
+    if (field.tagName === "TEXTAREA") field.setSelectionRange(field.value.length, field.value.length);
+    return true;
+  }
+
   function buildElement(element) {
+    if (isDrawn(element)) return buildDrawn(element);
     if (element.type === "note") return buildNote(element);
     if (element.type === "text") return buildText(element);
     if (element.type === "frame") return buildFrame(element);
     if (element.type === "kanban") return buildKanban(element);
     return buildSheet(element);
+  }
+
+  // Traco/forma: o no cobre a caixa mas e transparente ao ponteiro; so o
+  // caminho de acerto (mais largo que o traco) recebe cliques.
+  function drawnSvg(element) {
+    const data = element.data;
+    const width = strokeWidth(data);
+    const d = drawnPathD(element);
+    const filledStroke = element.type === "draw" && data.dash === "solid"
+      && data.points.length > 1 && data.points.some((point) => point.length > 2);
+    const closed = isClosedShape(element);
+    const fill = closed ? data.fill : "none";
+    const svg = svgEl("svg", {
+      class: "cv-drawn",
+      width: Math.max(1, Math.ceil(element.w)),
+      height: Math.max(1, Math.ceil(element.h)),
+      "aria-hidden": "true",
+      focusable: "false",
+    });
+    svg.style.opacity = String(data.opacity);
+    const hit = svgEl("path", {
+      class: `cv-hit${closed && fill !== "none" ? " cv-hit-fill" : ""}`,
+      d,
+      "stroke-width": fmt(width + 14),
+    });
+    const ink = svgEl("path", {
+      class: `cv-ink${filledStroke ? " cv-ink-outline" : ""} cv-fill-${fill}`,
+      d,
+      "stroke-width": filledStroke ? null : fmt(width),
+      "stroke-dasharray": filledStroke ? null : dashArray(data),
+    });
+    svg.append(hit, ink);
+    return svg;
+  }
+
+  function buildDrawn(element) {
+    const node = elementNode(element);
+    node.classList.add("cv-drawn-el");
+    if (element.type === "shape") node.classList.add(`cv-shape-${element.data.kind}`);
+    node.prepend(drawnSvg(element));
+    return node;
+  }
+
+  function refreshDrawn(element) {
+    const node = state.nodes.get(element.id);
+    if (!node) return;
+    const svg = node.querySelector(":scope > .cv-drawn");
+    const next = drawnSvg(element);
+    if (svg) svg.replaceWith(next);
+    else node.prepend(next);
+    applyGeometry(node, element);
+    applyColor(node, element);
+  }
+
+  // Redimensiona um traco/forma escalando os pontos na proporcao da caixa.
+  function scaleDrawn(element, w, hgt, base) {
+    const src = base || { w: element.w, h: element.h, points: element.data.points };
+    const nw = round1(clamp(w, 1, DRAWN_MAX));
+    const nh = round1(clamp(hgt, 1, DRAWN_MAX));
+    if (src.points) {
+      const sx = nw / (src.w || 1);
+      const sy = nh / (src.h || 1);
+      element.data.points = src.points.map((point) => {
+        const next = [round1(clamp(point[0] * sx, 0, DRAWN_MAX)), round1(clamp(point[1] * sy, 0, DRAWN_MAX))];
+        if (point.length > 2) next.push(point[2]);
+        return next;
+      });
+    }
+    element.w = nw;
+    element.h = nh;
   }
 
   function buildNote(element) {
@@ -1169,7 +1723,7 @@ export async function mount(el, ctx) {
     const node = elementNode(element);
     const columns = element.data.columns;
     const colsBox = h("div", { class: "cv-kb-cols" });
-    colsBox.addEventListener("pointerdown", (e) => e.stopPropagation());
+    colsBox.addEventListener("pointerdown", (e) => onInnerPointerDown(e, element));
 
     for (const column of columns) {
       const colNode = h("div", { class: "cv-kb-col", "data-col": column.id });
@@ -1189,8 +1743,11 @@ export async function mount(el, ctx) {
         type: "button", class: "cv-kb-x", title: "Excluir coluna",
         "aria-label": `Excluir coluna ${column.title || ""}`,
         onclick: (e) => { e.stopPropagation(); deleteColumn(element, column); },
-      }, "×");
-      const colHead = h("div", { class: "cv-kb-colhead" }, titleInput, removeCol);
+      }, icon("close", 12));
+      const colHead = h("div", { class: "cv-kb-colhead" },
+        titleInput,
+        h("span", { class: "cv-kb-count", "aria-label": `${column.cards.length} cards` }, String(column.cards.length)),
+        removeCol);
 
       const cardsBox = h("div", { class: "cv-kb-cards" });
       for (const card of column.cards) {
@@ -1210,12 +1767,12 @@ export async function mount(el, ctx) {
         wireElementField(text, element);
         const grip = h("span", {
           class: "cv-kb-grip", title: "Arrastar card", "aria-hidden": "true",
-        }, "⋮⋮");
+        }, icon("grip", 12));
         const removeCard = h("button", {
           type: "button", class: "cv-kb-carddel", title: "Excluir card",
           "aria-label": "Excluir card",
           onclick: (e) => { e.stopPropagation(); deleteCard(element, column, card); },
-        }, "×");
+        }, icon("close", 11));
         cardNode.append(grip, text, removeCard);
         cardNode.addEventListener("pointerdown", (e) => onCardPointerDown(e, element, column, card, cardNode));
         cardsBox.append(cardNode);
@@ -1225,7 +1782,7 @@ export async function mount(el, ctx) {
         "aria-label": `Adicionar card na coluna ${column.title || ""}`,
         disabled: column.cards.length >= MAX_KANBAN_CARDS,
         onclick: (e) => { e.stopPropagation(); addCard(element, column); },
-      }, "+ card");
+      }, icon("plus", 12), h("span", null, "card"));
       colNode.append(colHead, cardsBox, addCardBtn);
       colsBox.append(colNode);
     }
@@ -1235,7 +1792,7 @@ export async function mount(el, ctx) {
       "aria-label": "Adicionar coluna",
       disabled: columns.length >= MAX_KANBAN_COLS,
       onclick: (e) => { e.stopPropagation(); addColumn(element); },
-    }, "+ coluna");
+    }, icon("plus", 12), h("span", null, "coluna"));
     colsBox.append(addCol);
 
     node.append(head(element, `${columns.length} col.`), colsBox);
@@ -1311,6 +1868,10 @@ export async function mount(el, ctx) {
     grid.style.gridTemplateColumns = `34px repeat(${cols}, 74px)`;
     wrap.append(grid);
 
+    grid.append(h("div", { class: "cv-sh-corner", "aria-hidden": "true" }));
+    for (let c = 0; c < cols; c += 1) {
+      grid.append(h("div", { class: "cv-sh-colhead", "aria-hidden": "true" }, colName(c)));
+    }
     for (let r = 0; r < rows; r += 1) {
       grid.append(h("div", { class: "cv-sh-rownum", "aria-hidden": "true" }, String(r + 1)));
       for (let c = 0; c < cols; c += 1) {
@@ -1337,18 +1898,22 @@ export async function mount(el, ctx) {
     }
 
     const tools = h("div", { class: "cv-sh-tools" });
-    const mkTool = (label, title, onClick) => h("button", {
+    const mkTool = (sign, label, title, onClick) => h("button", {
       type: "button", class: "cv-btn cv-mini", title, "aria-label": title,
       onclick: (e) => { e.stopPropagation(); onClick(); },
-    }, label);
+    }, icon(sign, 11), label ? h("span", null, label) : null);
     tools.append(
-      mkTool("+ linha", "Adicionar linha", () => addSheetRow(element, 1)),
-      mkTool("− linha", "Remover linha", () => addSheetRow(element, -1)),
-      mkTool("+ coluna", "Adicionar coluna", () => addSheetCol(element, 1)),
-      mkTool("− coluna", "Remover coluna", () => addSheetCol(element, -1)),
+      h("span", { class: "cv-sh-group" },
+        h("span", { class: "cv-sh-glabel" }, "Linha"),
+        mkTool("plus", "", "Adicionar linha", () => addSheetRow(element, 1)),
+        mkTool("minus", "", "Remover linha", () => addSheetRow(element, -1))),
+      h("span", { class: "cv-sh-group" },
+        h("span", { class: "cv-sh-glabel" }, "Coluna"),
+        mkTool("plus", "", "Adicionar coluna", () => addSheetCol(element, 1)),
+        mkTool("minus", "", "Remover coluna", () => addSheetCol(element, -1))),
       h("span", { class: "cv-sh-sep" }, `${cols} × ${rows}`));
-    tools.addEventListener("pointerdown", (e) => e.stopPropagation());
-    wrap.addEventListener("pointerdown", (e) => e.stopPropagation());
+    tools.addEventListener("pointerdown", (e) => onInnerPointerDown(e, element));
+    wrap.addEventListener("pointerdown", (e) => onInnerPointerDown(e, element));
 
     node.append(head(element, `${cols}×${rows}`), wrap, tools);
     return node;
@@ -1465,6 +2030,12 @@ export async function mount(el, ctx) {
 
   function setGeometry(element, field, value) {
     pushHistory();
+    if (isDrawn(element) && (field === "w" || field === "h")) {
+      scaleDrawn(element, field === "w" ? value : element.w, field === "h" ? value : element.h);
+      refreshDrawn(element);
+      scheduleSave();
+      return element[field];
+    }
     if (field === "w" || field === "h") {
       const min = field === "w" ? MIN_W : MIN_H;
       const max = field === "w" ? MAX_W : MAX_H;
@@ -1635,34 +2206,195 @@ export async function mount(el, ctx) {
       h("button", {
         type: "button", class: "cv-btn cv-mini", title: "Fechar inspetor",
         "aria-label": "Fechar inspetor", onclick: () => toggleInspector(),
-      }, "×"));
+      }, icon("close", 14)));
     if (!state.doc || !state.current) {
       fill(inspector, headEl, h("p", { class: "cv-empty-insp" }, "Abra ou crie um canvas para começar."));
       return;
     }
     const items = selectedElements();
     if (!items.length) {
-      fill(inspector, headEl, ...canvasSettings());
+      const parts = [headEl];
+      if (isDrawTool(state.tool)) {
+        const meta = TOOLS.find(([id]) => id === state.tool);
+        parts.push(h("div", { class: "cv-insp-section" },
+          h("div", { class: "cv-insp-label" }, "Ferramenta"),
+          h("div", { class: "cv-type-pill" }, icon(meta[3], 13), h("span", null, meta[1]),
+            h("kbd", null, meta[2]))));
+        parts.push(...stylePanel([]));
+      }
+      fill(inspector, ...parts, ...canvasSettings());
       return;
     }
     const primary = primaryElement();
     const parts = [headEl];
     if (items.length > 1) {
+      parts.push(multiSummary(items));
+      if (items.every(isDrawn)) parts.push(...stylePanel(items));
       parts.push(h("div", { class: "cv-insp-section" },
-        h("div", { class: "cv-insp-label" }, "Seleção múltipla"),
-        h("p", { class: "cv-empty-insp" }, `${items.length} elementos selecionados. Shift+clique alterna a seleção.`),
         h("div", { class: "cv-insp-actions" },
           h("button", { type: "button", class: "cv-btn", onclick: () => commitOrder(true) }, "Trazer para frente"),
           h("button", { type: "button", class: "cv-btn", onclick: () => commitOrder(false) }, "Enviar para trás"),
           h("button", { type: "button", class: "cv-btn", onclick: () => duplicateSelection() }, "Duplicar"),
           h("button", { type: "button", class: "cv-btn danger", onclick: () => deleteSelection() }, "Excluir"))));
     } else {
+      const label = primary.type === "shape" ? SHAPE_LABELS[primary.data.kind] || typeLabel(primary.type) : typeLabel(primary.type);
+      const glyph = primary.type === "shape" ? primary.data.kind : primary.type;
       parts.push(h("div", { class: "cv-insp-section" },
         h("div", { class: "cv-insp-label" }, "Elemento"),
-        h("div", { class: "cv-type-pill" }, typeLabel(primary.type))));
-      parts.push(...elementSettings(primary));
+        h("div", { class: "cv-type-pill" }, icon(glyph, 13), h("span", null, label))));
+      parts.push(...(isDrawn(primary) ? drawnSettings(primary) : elementSettings(primary)));
     }
     fill(inspector, ...parts);
+  }
+
+  function selectionBounds(items) {
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const item of items) {
+      minX = Math.min(minX, item.x);
+      minY = Math.min(minY, item.y);
+      maxX = Math.max(maxX, item.x + item.w);
+      maxY = Math.max(maxY, item.y + item.h);
+    }
+    return { minX, minY, maxX, maxY };
+  }
+
+  function multiSummary(items) {
+    const counts = {};
+    for (const item of items) counts[item.type] = (counts[item.type] || 0) + 1;
+    const box = selectionBounds(items);
+    const locked = items.filter((item) => item.locked).length;
+    return h("div", { class: "cv-insp-section" },
+      h("div", { class: "cv-insp-label" }, "Seleção múltipla"),
+      h("div", { class: "cv-insp-line" }, h("span", null, "Elementos"), h("strong", null, String(items.length))),
+      ...TYPE_ORDER.filter((type) => counts[type]).map((type) => h("div", { class: "cv-insp-line cv-insp-sub" },
+        h("span", null, typeLabel(type)),
+        h("strong", null, String(counts[type])))),
+      h("div", { class: "cv-insp-line" }, h("span", null, "Área"),
+        h("strong", null, `${Math.round(box.maxX - box.minX)} × ${Math.round(box.maxY - box.minY)}`)),
+      h("div", { class: "cv-insp-line" }, h("span", null, "Origem"),
+        h("strong", null, `${Math.round(box.minX)}, ${Math.round(box.minY)}`)),
+      locked ? h("div", { class: "cv-insp-line" }, h("span", null, "Bloqueados"), h("strong", null, String(locked))) : null,
+      h("p", { class: "cv-empty-insp" }, "Shift+clique alterna; arraste no vazio para selecionar por área. Ctrl+C copia, Ctrl+D duplica."));
+  }
+
+  // Estilo de desenho: sem alvos edita o estilo da ferramenta; com alvos aplica
+  // nos tracos/formas selecionados (um passo de historico por mudanca).
+  function applyStyle(targets, key, value, history = true) {
+    state.style = { ...state.style, [key]: value };
+    saveStyle(state.style);
+    if (!targets.length) return;
+    if (history) pushHistory();
+    for (const element of targets) {
+      if (key === "color") element.color = value;
+      else if (key === "fill") {
+        if (isClosedShape(element)) element.data.fill = value;
+      } else element.data[key] = value;
+      refreshDrawn(element);
+    }
+    scheduleSave();
+  }
+
+  function stylePanel(targets) {
+    const ref = targets.length ? (targets.find((item) => item.id === state.primary) || targets[targets.length - 1]) : null;
+    const current = ref
+      ? { color: ref.color, size: ref.data.size, dash: ref.data.dash, opacity: ref.data.opacity, fill: ref.data.fill || state.style.fill }
+      : state.style;
+    const showFill = targets.length ? targets.some(isClosedShape) : ["rect", "ellipse", "diamond"].includes(state.tool);
+
+    const segmented = (label, key, options) => h("div", { class: "cv-field cv-style-field" },
+      h("span", null, label),
+      h("div", { class: "cv-seg-pick", role: "group", "aria-label": label },
+        ...options.map(([id, text, title]) => h("button", {
+          type: "button",
+          class: "cv-seg-opt",
+          title: title || text,
+          "aria-pressed": current[key] === id ? "true" : "false",
+          onclick: () => { applyStyle(targets, key, id); renderInspector(); },
+        }, text))));
+
+    const swatches = h("div", { class: "cv-swatches" },
+      ...[INK_SWATCH, ...COLORS].map((color) => {
+        const swatch = h("button", {
+          type: "button",
+          class: `cv-swatch${color.hex === INK ? " cv-swatch-ink" : ""}`,
+          title: color.name,
+          "aria-label": `Cor ${color.name}`,
+          "aria-pressed": String(current.color).toLowerCase() === color.hex ? "true" : "false",
+          onclick: () => { applyStyle(targets, "color", color.hex); renderInspector(); },
+        });
+        swatch.style.setProperty("--cv-swatch", inkColor(color.hex));
+        return swatch;
+      }));
+
+    const opacityValue = h("strong", null, `${Math.round(current.opacity * 100)}%`);
+    const opacity = h("input", {
+      type: "range", class: "cv-range", min: "10", max: "100", step: "5",
+      value: String(Math.round(current.opacity * 100)),
+      "aria-label": "Opacidade",
+    });
+    let started = false;
+    opacity.addEventListener("input", () => {
+      const value = round2(clamp(Number(opacity.value) / 100, 0.1, 1));
+      opacityValue.textContent = `${Math.round(value * 100)}%`;
+      applyStyle(targets, "opacity", value, !started);
+      started = true;
+    });
+    opacity.addEventListener("change", () => { started = false; });
+
+    return [
+      h("div", { class: "cv-insp-section cv-style" },
+        h("div", { class: "cv-insp-label" }, "Estilo"),
+        swatches,
+        segmented("Espessura", "size", SIZE_OPTIONS),
+        showFill ? segmented("Preenchimento", "fill", FILL_OPTIONS) : null,
+        segmented("Traço", "dash", DASH_OPTIONS),
+        h("label", { class: "cv-field cv-style-field" },
+          h("span", { class: "cv-range-head" }, "Opacidade", opacityValue),
+          opacity)),
+    ];
+  }
+
+  function lockAndActions(element) {
+    return h("div", { class: "cv-insp-section" },
+      h("label", { class: "cv-check" },
+        h("input", {
+          type: "checkbox",
+          checked: element.locked,
+          onchange: (e) => commitLock(element, e.target.checked),
+        }),
+        h("span", null, "Bloqueado")),
+      h("div", { class: "cv-insp-actions" },
+        h("button", { type: "button", class: "cv-btn", onclick: () => commitOrder(true) }, "Trazer para frente"),
+        h("button", { type: "button", class: "cv-btn", onclick: () => commitOrder(false) }, "Enviar para trás"),
+        h("button", { type: "button", class: "cv-btn", onclick: () => duplicateSelection() }, "Duplicar"),
+        h("button", { type: "button", class: "cv-btn danger", onclick: () => deleteSelection() }, "Excluir")));
+  }
+
+  function drawnSettings(element) {
+    const extra = element.type === "draw"
+      ? h("div", { class: "cv-insp-line" }, h("span", null, "Pontos"), h("strong", null, String(element.data.points.length)))
+      : null;
+    return [
+      h("div", { class: "cv-insp-section" },
+        h("div", { class: "cv-row2" },
+          numericField("X", element.x, { onCommit: (n) => setGeometry(element, "x", n) }),
+          numericField("Y", element.y, { onCommit: (n) => setGeometry(element, "y", n) })),
+        h("div", { class: "cv-row2" },
+          numericField("Largura", Math.round(element.w), {
+            min: 1, max: DRAWN_MAX,
+            onCommit: (n) => Math.round(setGeometry(element, "w", n)),
+          }),
+          numericField("Altura", Math.round(element.h), {
+            min: 1, max: DRAWN_MAX,
+            onCommit: (n) => Math.round(setGeometry(element, "h", n)),
+          })),
+        extra),
+      ...stylePanel([element]),
+      lockAndActions(element),
+    ];
   }
 
   function canvasSettings() {
@@ -1771,19 +2503,7 @@ export async function mount(el, ctx) {
             swatch.style.setProperty("--cv-swatch", color.hex);
             return swatch;
           }))),
-      h("div", { class: "cv-insp-section" },
-        h("label", { class: "cv-check" },
-          h("input", {
-            type: "checkbox",
-            checked: element.locked,
-            onchange: (e) => commitLock(element, e.target.checked),
-          }),
-          h("span", null, "Bloqueado")),
-        h("div", { class: "cv-insp-actions" },
-          h("button", { type: "button", class: "cv-btn", onclick: () => commitOrder(true) }, "Trazer para frente"),
-          h("button", { type: "button", class: "cv-btn", onclick: () => commitOrder(false) }, "Enviar para trás"),
-          h("button", { type: "button", class: "cv-btn", onclick: () => duplicateSelection() }, "Duplicar"),
-          h("button", { type: "button", class: "cv-btn danger", onclick: () => deleteSelection() }, "Excluir"))),
+      lockAndActions(element),
     ];
 
     if (element.type === "text") {
@@ -1823,20 +2543,23 @@ export async function mount(el, ctx) {
 
   // --- elementos -----------------------------------------------------------
 
-  function addElement(type) {
-    if (!state.doc) return;
+  // options.at: ponto do mundo onde o elemento nasce (centro); sem ele, o
+  // centro da tela. options.data substitui os dados padrao; options.focus
+  // foca o texto depois do render.
+  function addElement(type, options = {}) {
+    if (!state.doc) return null;
     if (state.doc.elements.length >= MAX_ELEMENTS) {
       toast(`Limite de ${MAX_ELEMENTS} elementos`);
-      return;
+      return null;
     }
     const meta = TYPE_META[type];
-    if (!meta) return;
+    if (!meta || isDrawn({ type })) return null;
     pushHistory();
     const view = state.doc.view;
     const cw = Math.max(320, stage.clientWidth);
     const ch = Math.max(240, stage.clientHeight);
-    const centerX = (cw / 2 - view.x) / view.zoom;
-    const centerY = (ch / 2 - view.y) / view.zoom;
+    const centerX = options.at ? options.at.x : (cw / 2 - view.x) / view.zoom;
+    const centerY = options.at ? options.at.y : (ch / 2 - view.y) / view.zoom;
     const maxZ = state.doc.elements.reduce((max, element) => Math.max(max, element.z), 0);
     const minZ = state.doc.elements.reduce((min, element) => Math.min(min, element.z), 100000);
     const z = type === "frame"
@@ -1853,13 +2576,422 @@ export async function mount(el, ctx) {
       color: meta.color,
       title: type === "kanban" ? "Kanban" : type === "sheet" ? "Planilha" : type === "frame" ? "Bloco" : "",
       locked: false,
-      data: defaultData(type),
+      data: options.data || defaultData(type),
     };
     state.doc.elements.push(element);
     state.selection = new Set([element.id]);
     state.primary = element.id;
-    renderDoc();
+    if (state.tool !== "select" && state.tool !== "hand") setTool("select");
+    renderDoc(options.focus ? () => {
+      const node = state.nodes.get(element.id);
+      const input = node && node.querySelector("textarea");
+      if (input) {
+        historyFields.add(input);
+        input.focus();
+      }
+    } : undefined);
     scheduleSave();
+    return element;
+  }
+
+  // --- ferramentas de desenho ---------------------------------------------
+
+  const DRAW_MODES = new Set(["draw", "shape", "erase", "marquee"]);
+
+  function isDrawTool(tool) {
+    return tool === "pen" || SHAPE_KINDS.includes(tool);
+  }
+
+  function setTool(tool) {
+    if (!TOOLS.some(([id]) => id === tool)) return;
+    if (state.gesture && DRAW_MODES.has(state.gesture.mode)) abortGesture();
+    state.tool = tool;
+    for (const [id, button] of toolBtns) button.setAttribute("aria-pressed", id === tool ? "true" : "false");
+    for (const [id] of TOOLS) stage.classList.toggle(`cv-tool-${id}`, id === tool);
+    if (tool !== "select" && tool !== "hand" && state.selection.size) {
+      state.selection = new Set();
+      state.primary = null;
+      updateSelectionClasses();
+      updateChrome();
+    }
+    renderInspector();
+  }
+
+  function toWorld(clientX, clientY, rect = stage.getBoundingClientRect()) {
+    const view = state.doc.view;
+    return { x: (clientX - rect.left - view.x) / view.zoom, y: (clientY - rect.top - view.y) / view.zoom };
+  }
+
+  function pointerWorld() {
+    if (!state.doc || !state.pointer.inside) return null;
+    return toWorld(state.pointer.x, state.pointer.y);
+  }
+
+  function snapPoint(pt) {
+    if (!state.doc.view.snap) return pt;
+    return { x: Math.round(pt.x / SNAP_SIZE) * SNAP_SIZE, y: Math.round(pt.y / SNAP_SIZE) * SNAP_SIZE };
+  }
+
+  function topZ() {
+    return state.doc.elements.reduce((max, element) => Math.max(max, element.z), 0);
+  }
+
+  function newDraft(style, outline) {
+    const draft = svgEl("svg", { class: "cv-draft", width: 1, height: 1, "aria-hidden": "true" });
+    draft.style.setProperty("--cv-ink", inkColor(style.color));
+    draft.style.opacity = String(style.opacity);
+    const path = svgEl("path", {
+      class: `cv-ink${outline ? " cv-ink-outline" : ""}`,
+      "stroke-width": outline ? null : fmt(strokeWidth(style)),
+      "stroke-dasharray": outline ? null : dashArray(style),
+    });
+    draft.append(path);
+    world.append(draft);
+    return { draft, path };
+  }
+
+  // Desenha no proximo frame: varios pointermove viram um unico repaint.
+  function scheduleDraft(g) {
+    if (g.raf) return;
+    g.raf = requestAnimationFrame(() => {
+      g.raf = 0;
+      if (state.gesture !== g) return;
+      paintDraft(g);
+    });
+  }
+
+  function paintDraft(g) {
+    if (g.mode === "draw") {
+      g.path.setAttribute("d", g.outline ? pressureOutline(g.points, strokeWidth(state.style)) || smoothPath(g.points) : smoothPath(g.points));
+    } else if (g.mode === "shape") {
+      const shape = shapeFromDrag(g, false);
+      g.path.setAttribute("d", drawnPathD(shape));
+      g.path.setAttribute("transform", `translate(${fmt(shape.x)} ${fmt(shape.y)})`);
+      g.path.classList.toggle("cv-fill-semi", isClosedShape(shape) && shape.data.fill === "semi");
+      g.path.classList.toggle("cv-fill-solid", isClosedShape(shape) && shape.data.fill === "solid");
+    } else if (g.mode === "erase") {
+      g.path.setAttribute("d", smoothPath(g.trail));
+    }
+  }
+
+  function onStageCaptureDown(e) {
+    // Um clique no palco encerra qualquer selecao de texto antiga da pagina,
+    // para que Ctrl+C volte a copiar elementos.
+    const sel = window.getSelection ? window.getSelection() : null;
+    if (sel && !sel.isCollapsed && !isEditableTarget(e.target)) sel.removeAllRanges();
+    // Os handlers do palco cancelam o pointerdown, o que impede o navegador de
+    // tirar o foco do campo em edicao (nota, inspetor...). Sem isso o Delete
+    // seguinte iria para o campo em vez de apagar a selecao.
+    if (e.button === 0 && !isEditableTarget(e.target)) blurActiveField();
+    if (state.tool === "select" || state.gesture || !state.doc) return;
+    if (!overlay.hidden && !overlay.classList.contains("cv-hint")) return;
+    if (e.button === 1 || state.space) return; // pan pelos handlers normais
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    blurActiveField();
+    if (state.tool === "hand") {
+      startPan(e, false);
+      return;
+    }
+    try { stage.setPointerCapture(e.pointerId); } catch { /* ponteiro ja solto */ }
+    const rect = stage.getBoundingClientRect();
+    const pt = toWorld(e.clientX, e.clientY, rect);
+    const base = { pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, rect, moved: false, raf: 0 };
+    if (state.tool === "pen") {
+      const pen = e.pointerType === "pen";
+      const outline = pen && state.style.dash === "solid";
+      state.gesture = {
+        ...base, mode: "draw", pen, outline,
+        points: [pen ? [pt.x, pt.y, e.pressure || 0.5] : [pt.x, pt.y]],
+        ...newDraft(state.style, outline),
+      };
+    } else if (state.tool === "eraser") {
+      const g = {
+        ...base, mode: "erase", hits: new Set(), last: pt, trail: [[pt.x, pt.y]],
+        ...newDraft({ ...DEFAULT_STYLE, size: "l", opacity: 0.35 }, false),
+      };
+      g.draft.classList.add("cv-erase-trail");
+      state.gesture = g;
+      eraseAlong(g, pt, pt);
+    } else {
+      const start = snapPoint(pt);
+      state.gesture = {
+        ...base, mode: "shape", kind: state.tool, start, cur: start, shift: e.shiftKey,
+        ...newDraft(state.style, false),
+      };
+    }
+    stage.classList.add("cv-drawing");
+    paintDraft(state.gesture);
+  }
+
+  function shapeFromDrag(g, clicked) {
+    const style = state.style;
+    const kind = g.kind;
+    const x0 = g.start.x;
+    const y0 = g.start.y;
+    let x1 = g.cur.x;
+    let y1 = g.cur.y;
+    const common = { id: uid(), type: "shape", z: 0, color: style.color, title: "", locked: false };
+    const stroke = { size: style.size, dash: style.dash, opacity: style.opacity, kind };
+    if (LINE_KINDS.includes(kind)) {
+      if (g.shift) {
+        const len = Math.hypot(x1 - x0, y1 - y0);
+        const angle = Math.round(Math.atan2(y1 - y0, x1 - x0) / (Math.PI / 4)) * (Math.PI / 4);
+        x1 = x0 + len * Math.cos(angle);
+        y1 = y0 + len * Math.sin(angle);
+      }
+      const x = Math.floor(Math.min(x0, x1));
+      const y = Math.floor(Math.min(y0, y1));
+      return {
+        ...common, x, y,
+        w: clamp(Math.ceil(Math.max(x0, x1) - x), 1, DRAWN_MAX),
+        h: clamp(Math.ceil(Math.max(y0, y1) - y), 1, DRAWN_MAX),
+        data: { ...stroke, points: [[round1(x0 - x), round1(y0 - y)], [round1(x1 - x), round1(y1 - y)]] },
+      };
+    }
+    let dx = x1 - x0;
+    let dy = y1 - y0;
+    if (clicked) {
+      dx = g.shift ? 120 : 160;
+      dy = g.shift ? 120 : 100;
+      return {
+        ...common, x: Math.round(x0 - dx / 2), y: Math.round(y0 - dy / 2), w: dx, h: dy,
+        data: { ...stroke, fill: style.fill },
+      };
+    }
+    if (g.shift) {
+      const side = Math.max(Math.abs(dx), Math.abs(dy));
+      dx = (dx < 0 ? -1 : 1) * side;
+      dy = (dy < 0 ? -1 : 1) * side;
+    }
+    return {
+      ...common,
+      x: Math.round(Math.min(x0, x0 + dx)),
+      y: Math.round(Math.min(y0, y0 + dy)),
+      w: clamp(Math.round(Math.abs(dx)), 1, DRAWN_MAX),
+      h: clamp(Math.round(Math.abs(dy)), 1, DRAWN_MAX),
+      data: { ...stroke, fill: style.fill },
+    };
+  }
+
+  function drawElementFromPoints(g) {
+    const zoom = state.doc.view.zoom || 1;
+    let epsilon = 0.4 / zoom;
+    let points = simplifyPoints(g.points, epsilon);
+    while (points.length > MAX_DRAW_POINTS) {
+      epsilon *= 2;
+      points = simplifyPoints(g.points, epsilon);
+    }
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const [px, py] of points) {
+      minX = Math.min(minX, px);
+      minY = Math.min(minY, py);
+      maxX = Math.max(maxX, px);
+      maxY = Math.max(maxY, py);
+    }
+    const x = clampInt(Math.floor(minX), -COORD_LIMIT, COORD_LIMIT);
+    const y = clampInt(Math.floor(minY), -COORD_LIMIT, COORD_LIMIT);
+    const style = state.style;
+    return {
+      id: uid(),
+      type: "draw",
+      x,
+      y,
+      w: clamp(Math.ceil(maxX - x), 1, DRAWN_MAX),
+      h: clamp(Math.ceil(maxY - y), 1, DRAWN_MAX),
+      z: 0,
+      color: style.color,
+      title: "",
+      locked: false,
+      data: {
+        size: style.size,
+        dash: style.dash,
+        opacity: style.opacity,
+        points: points.map((point) => {
+          const next = [round1(clamp(point[0] - x, 0, DRAWN_MAX)), round1(clamp(point[1] - y, 0, DRAWN_MAX))];
+          if (g.pen && point.length > 2) next.push(round2(clamp(point[2], 0, 1)));
+          return next;
+        }),
+      },
+    };
+  }
+
+  // Insere um elemento novo sem reconstruir o mundo inteiro.
+  function commitNewElement(element, select) {
+    if (state.doc.elements.length >= MAX_ELEMENTS) {
+      toast(`Limite de ${MAX_ELEMENTS} elementos`);
+      return false;
+    }
+    pushHistory();
+    element.z = clampInt(topZ() + 1, 0, 100000);
+    state.doc.elements.push(element);
+    const node = buildElement(element);
+    state.nodes.set(element.id, node);
+    world.append(node);
+    if (select) {
+      state.selection = new Set([element.id]);
+      state.primary = element.id;
+    }
+    updateSelectionClasses();
+    renderStageOverlay();
+    renderInspector();
+    updateChrome();
+    scheduleSave();
+    return true;
+  }
+
+  function eraseAlong(g, from, to) {
+    const radius = 6 / (state.doc.view.zoom || 1);
+    const steps = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / (radius / 2)));
+    const candidates = state.doc.elements.filter((element) => isDrawn(element) && !element.locked && !g.hits.has(element.id));
+    for (let i = 0; i <= steps && candidates.length; i += 1) {
+      const px = from.x + ((to.x - from.x) * i) / steps;
+      const py = from.y + ((to.y - from.y) * i) / steps;
+      for (let j = candidates.length - 1; j >= 0; j -= 1) {
+        const element = candidates[j];
+        if (!hitDrawn(element, px, py, radius)) continue;
+        g.hits.add(element.id);
+        candidates.splice(j, 1);
+        const node = state.nodes.get(element.id);
+        if (node) node.classList.add("cv-erasing");
+      }
+    }
+  }
+
+  function startMarquee(e) {
+    e.preventDefault();
+    const box = h("div", { class: "cv-marquee", "aria-hidden": "true" });
+    box.hidden = true;
+    stage.append(box);
+    state.gesture = {
+      mode: "marquee",
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      rect: stage.getBoundingClientRect(),
+      box,
+      base: e.shiftKey ? new Set(state.selection) : new Set(),
+      additive: e.shiftKey,
+      moved: false,
+    };
+  }
+
+  function updateMarquee(g, e) {
+    const left = Math.min(g.startX, e.clientX);
+    const top = Math.min(g.startY, e.clientY);
+    const width = Math.abs(e.clientX - g.startX);
+    const height = Math.abs(e.clientY - g.startY);
+    g.box.style.left = `${left - g.rect.left}px`;
+    g.box.style.top = `${top - g.rect.top}px`;
+    g.box.style.width = `${width}px`;
+    g.box.style.height = `${height}px`;
+    const a = toWorld(left, top, g.rect);
+    const b = toWorld(left + width, top + height, g.rect);
+    const next = new Set(g.base);
+    let last = null;
+    for (const element of state.doc.elements) {
+      const ex2 = element.x + element.w;
+      const ey2 = element.y + element.h;
+      // Blocos so entram inteiros; o resto basta tocar a area.
+      const hit = element.type === "frame"
+        ? element.x >= a.x && element.y >= a.y && ex2 <= b.x && ey2 <= b.y
+        : element.x <= b.x && ex2 >= a.x && element.y <= b.y && ey2 >= a.y;
+      if (hit) {
+        next.add(element.id);
+        last = element.id;
+      }
+    }
+    state.selection = next;
+    if (last) state.primary = last;
+    else if (!next.has(state.primary)) state.primary = next.size ? [...next][next.size - 1] : null;
+    updateSelectionClasses();
+  }
+
+  function onDrawMove(g, e) {
+    if (g.pointerId != null && e.pointerId !== g.pointerId) return;
+    if (!g.moved && Math.hypot(e.clientX - g.startX, e.clientY - g.startY) > 3) g.moved = true;
+    if (g.mode === "marquee") {
+      if (!g.moved) return;
+      g.box.hidden = false;
+      updateMarquee(g, e);
+      return;
+    }
+    if (g.mode === "shape") {
+      g.cur = snapPoint(toWorld(e.clientX, e.clientY, g.rect));
+      g.shift = e.shiftKey;
+      scheduleDraft(g);
+      return;
+    }
+    const coalesced = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : [];
+    const events = coalesced.length ? coalesced : [e];
+    if (g.mode === "draw") {
+      const minStep = 0.5 / (state.doc.view.zoom || 1);
+      for (const ev of events) {
+        const pt = toWorld(ev.clientX, ev.clientY, g.rect);
+        const last = g.points[g.points.length - 1];
+        if (Math.hypot(pt.x - last[0], pt.y - last[1]) < minStep) continue;
+        g.points.push(g.pen ? [pt.x, pt.y, ev.pressure || 0.5] : [pt.x, pt.y]);
+      }
+      scheduleDraft(g);
+      return;
+    }
+    if (g.mode === "erase") {
+      for (const ev of events) {
+        const pt = toWorld(ev.clientX, ev.clientY, g.rect);
+        eraseAlong(g, g.last, pt);
+        g.last = pt;
+        g.trail.push([pt.x, pt.y]);
+      }
+      if (g.trail.length > 14) g.trail.splice(0, g.trail.length - 14);
+      scheduleDraft(g);
+    }
+  }
+
+  function onDrawUp(g, e) {
+    if (g.pointerId != null && e && e.pointerId !== g.pointerId) return;
+    if (g.mode === "marquee") {
+      const moved = g.moved;
+      gestureCleanup();
+      if (!moved) {
+        if (!g.additive) clearSelection();
+        return;
+      }
+      afterSelection();
+      return;
+    }
+    if (g.mode === "draw") {
+      const element = drawElementFromPoints(g);
+      gestureCleanup();
+      commitNewElement(element, false);
+      return;
+    }
+    if (g.mode === "shape") {
+      const clicked = !g.moved;
+      if (clicked && LINE_KINDS.includes(g.kind)) {
+        gestureCleanup();
+        return;
+      }
+      const element = shapeFromDrag(g, clicked);
+      gestureCleanup();
+      setTool("select");
+      commitNewElement(element, true);
+      return;
+    }
+    if (g.mode === "erase") {
+      const hits = new Set(g.hits);
+      gestureCleanup();
+      if (!hits.size) return;
+      pushHistory();
+      state.doc.elements = state.doc.elements.filter((element) => !hits.has(element.id));
+      state.selection = new Set([...state.selection].filter((id) => !hits.has(id)));
+      if (state.primary && hits.has(state.primary)) state.primary = null;
+      renderDoc();
+      scheduleSave();
+    }
   }
 
   // --- interacoes de ponteiro ---------------------------------------------
@@ -1889,14 +3021,14 @@ export async function mount(el, ctx) {
       return;
     }
     if (e.button !== 0) return;
-    if (state.space) {
+    if (state.space || state.tool === "hand") {
       startPan(e, false);
       return;
     }
-    startPan(e, true);
+    startMarquee(e);
   }
 
-  function onElementPointerDown(e, element) {
+  function onElementPointerDown(e, element, fromField = false) {
     if (state.space || e.button === 1) {
       e.stopPropagation();
       startPan(e, false);
@@ -1904,7 +3036,7 @@ export async function mount(el, ctx) {
     }
     if (e.button !== 0) return;
     e.stopPropagation();
-    if (isActionTarget(e.target)) return;
+    if (!fromField && isActionTarget(e.target)) return;
     if (e.shiftKey) {
       toggleSelect(element.id);
       return;
@@ -1944,6 +3076,9 @@ export async function mount(el, ctx) {
       element,
       w: element.w,
       h: element.h,
+      base: isDrawn(element)
+        ? { w: element.w, h: element.h, points: element.data.points ? element.data.points.map((point) => point.slice()) : null }
+        : null,
       moved: false,
     };
     stage.classList.add("cv-resizing");
@@ -1982,16 +3117,34 @@ export async function mount(el, ctx) {
     const g = state.gesture;
     if (!g) return;
     if (g.ghost && g.ghost.isConnected) g.ghost.remove();
+    if (g.raf) cancelAnimationFrame(g.raf);
+    if (g.draft && g.draft.isConnected) g.draft.remove();
+    if (g.box && g.box.isConnected) g.box.remove();
+    if (g.hits) {
+      for (const id of g.hits) {
+        const node = state.nodes.get(id);
+        if (node) node.classList.remove("cv-erasing");
+      }
+    }
+    if (g.pointerId != null) {
+      try {
+        if (stage.hasPointerCapture(g.pointerId)) stage.releasePointerCapture(g.pointerId);
+      } catch { /* captura ja liberada */ }
+    }
     if (g.cardNode) g.cardNode.classList.remove("cv-dragging");
     shell.classList.remove("cv-dragging-card");
     clearDropMarks();
-    stage.classList.remove("cv-panning", "cv-moving", "cv-resizing");
+    stage.classList.remove("cv-panning", "cv-moving", "cv-resizing", "cv-drawing");
     state.gesture = null;
   }
 
   function onPointerMove(e) {
     const g = state.gesture;
     if (!g) return;
+    if (DRAW_MODES.has(g.mode)) {
+      onDrawMove(g, e);
+      return;
+    }
     const dxScreen = e.clientX - g.startX;
     const dyScreen = e.clientY - g.startY;
     const dist = Math.hypot(dxScreen, dyScreen);
@@ -2039,6 +3192,18 @@ export async function mount(el, ctx) {
       }
       if (!g.moved) return;
       const scale = state.doc.view.zoom || 1;
+      if (g.base) {
+        let w = g.w + dxScreen / scale;
+        let hh = g.h + dyScreen / scale;
+        if (e.shiftKey) {
+          const k = Math.max(w / (g.w || 1), hh / (g.h || 1));
+          w = g.w * k;
+          hh = g.h * k;
+        }
+        scaleDrawn(g.element, Math.max(1, w), Math.max(1, hh), g.base);
+        refreshDrawn(g.element);
+        return;
+      }
       let w = g.w + dxScreen / scale;
       let h = g.h + dyScreen / scale;
       if (state.doc.view.snap) {
@@ -2103,9 +3268,13 @@ export async function mount(el, ctx) {
     scheduleSave();
   }
 
-  function onPointerUp() {
+  function onPointerUp(e) {
     const g = state.gesture;
     if (!g) return;
+    if (DRAW_MODES.has(g.mode)) {
+      onDrawUp(g, e);
+      return;
+    }
     if (g.mode === "pan") {
       const moved = g.moved;
       const deselect = g.deselect;
@@ -2153,6 +3322,151 @@ export async function mount(el, ctx) {
     scheduleSave();
   }
 
+  // --- area de transferencia ---------------------------------------------
+  //
+  // Copiar guarda os elementos num clipboard interno e escreve JSON marcado
+  // (CLIP_MARK) no clipboard do sistema pelo evento copy/cut; se o evento nao
+  // vier, cai para navigator.clipboard.writeText. Colar usa o evento paste
+  // (nao pede permissao de leitura); sem ele, cola do clipboard interno.
+
+  function hasTextSelection() {
+    const sel = window.getSelection ? window.getSelection() : null;
+    return !!sel && !sel.isCollapsed && String(sel).trim() !== "";
+  }
+
+  function selectAll() {
+    if (!state.doc || !state.doc.elements.length) return;
+    if (state.tool !== "select" && state.tool !== "hand") setTool("select");
+    state.selection = new Set(state.doc.elements.map((element) => element.id));
+    state.primary = state.doc.elements[state.doc.elements.length - 1].id;
+    afterSelection();
+  }
+
+  function copySelection() {
+    const items = selectedElements();
+    if (!items.length) return false;
+    state.clipboard = JSON.parse(JSON.stringify(items));
+    state.copyText = JSON.stringify({ [CLIP_MARK]: 1, elements: state.clipboard });
+    state.paste = null;
+    return true;
+  }
+
+  function writeSystemClipboard(text) {
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        navigator.clipboard.writeText(text).catch(() => { /* fica so o clipboard interno */ });
+      }
+    } catch { /* sem API de clipboard */ }
+  }
+
+  function parseClip(text) {
+    if (typeof text !== "string" || !text.startsWith("{") || !text.includes(CLIP_MARK)) return null;
+    try {
+      const parsed = JSON.parse(text);
+      if (parsed && parsed[CLIP_MARK] === 1 && Array.isArray(parsed.elements)) return parsed.elements.slice(0, MAX_ELEMENTS);
+    } catch { /* texto comum */ }
+    return null;
+  }
+
+  function pasteElements(rawElements, sourceKey) {
+    const items = rawElements.map((raw) => normalizeElement(JSON.parse(JSON.stringify(raw)))).filter(Boolean);
+    if (!items.length) {
+      toast("Nada para colar.");
+      return;
+    }
+    if (state.doc.elements.length + items.length > MAX_ELEMENTS) {
+      toast(`Limite de ${MAX_ELEMENTS} elementos`);
+      return;
+    }
+    const box = selectionBounds(items);
+    const ptr = state.pointer;
+    const key = ptr.inside ? `${Math.round(ptr.x)}:${Math.round(ptr.y)}` : "";
+    let paste = state.paste;
+    if (paste && paste.source === sourceKey && paste.key === key) {
+      paste.n += 1;
+    } else {
+      // Com o cursor no palco, a primeira colagem centra nele; repetir sem
+      // mexer o cursor (ou com ele fora do palco) desloca +20px a cada vez.
+      paste = { source: sourceKey, key, n: 1, dx: 0, dy: 0 };
+      if (ptr.inside) {
+        const at = toWorld(ptr.x, ptr.y);
+        paste.dx = at.x - (box.minX + box.maxX) / 2;
+        paste.dy = at.y - (box.minY + box.maxY) / 2;
+        paste.n = 0;
+      }
+      state.paste = paste;
+    }
+    const dx = Math.round(paste.dx + PASTE_STEP * paste.n);
+    const dy = Math.round(paste.dy + PASTE_STEP * paste.n);
+    pushHistory();
+    let z = topZ();
+    const created = [];
+    for (const item of [...items].sort((a, b) => a.z - b.z)) {
+      item.id = uid();
+      createMissingIds(item);
+      item.x = clampInt(item.x + dx, -COORD_LIMIT, COORD_LIMIT);
+      item.y = clampInt(item.y + dy, -COORD_LIMIT, COORD_LIMIT);
+      z = clampInt(z + 1, 0, 100000);
+      item.z = z;
+      state.doc.elements.push(item);
+      created.push(item.id);
+    }
+    if (state.tool !== "select" && state.tool !== "hand") setTool("select");
+    state.selection = new Set(created);
+    state.primary = created[created.length - 1];
+    renderDoc();
+    scheduleSave();
+  }
+
+  function pasteAsText(text) {
+    const clean = text.replace(/\r\n?/g, "\n").slice(0, MAX_TEXT);
+    const short = !clean.includes("\n") && clean.length <= 80;
+    if (short) addElement("text", { at: pointerWorld(), data: { text: clean, size: "body" } });
+    else addElement("note", { at: pointerWorld(), data: { text: clean } });
+  }
+
+  function pasteText(text) {
+    const parsed = parseClip(text);
+    if (parsed) {
+      pasteElements(parsed, text);
+      return;
+    }
+    if (text && text.trim()) {
+      pasteAsText(text);
+      return;
+    }
+    if (state.clipboard) pasteElements(state.clipboard, state.copyText);
+  }
+
+  function canvasClipboardContext(e) {
+    return !!state.doc && !isEditableTarget(e.target) && !isEditableTarget(document.activeElement)
+      && !document.querySelector(".modal-back");
+  }
+
+  function onCopyOrCut(e) {
+    if (!canvasClipboardContext(e) || hasTextSelection()) return;
+    const cut = e.type === "cut";
+    if (!state.clipPending) {
+      if (!copySelection()) return;
+    }
+    state.clipPending = null;
+    if (e.clipboardData) {
+      e.clipboardData.setData("text/plain", state.copyText);
+      e.preventDefault();
+    } else {
+      writeSystemClipboard(state.copyText);
+    }
+    if (cut) deleteSelection();
+  }
+
+  function onPaste(e) {
+    if (!canvasClipboardContext(e)) return;
+    state.pasteHandled = true;
+    const text = e.clipboardData ? e.clipboardData.getData("text/plain") : "";
+    e.preventDefault();
+    pasteText(text);
+  }
+
   // --- teclado -------------------------------------------------------------
 
   function onKeyDown(e) {
@@ -2175,6 +3489,35 @@ export async function mount(el, ctx) {
       return;
     }
     if (!state.doc) return;
+    const lower = key.length === 1 ? key.toLowerCase() : key;
+    if (mod && lower === "a") {
+      e.preventDefault();
+      selectAll();
+      return;
+    }
+    if (mod && (lower === "c" || lower === "x") && !e.shiftKey && !e.altKey) {
+      if (hasTextSelection() || !copySelection()) return;
+      // Sem preventDefault: o evento copy/cut do navegador grava no clipboard
+      // do sistema. Se ele nao chegar, o timer faz o trabalho.
+      const pending = lower;
+      state.clipPending = pending;
+      setTimeout(() => {
+        if (state.disposed || state.clipPending !== pending) return;
+        state.clipPending = null;
+        writeSystemClipboard(state.copyText);
+        if (pending === "x") deleteSelection();
+      }, 80);
+      return;
+    }
+    if (mod && lower === "v" && !e.altKey) {
+      state.pasteHandled = false;
+      setTimeout(() => {
+        if (state.disposed || state.pasteHandled || !state.doc) return;
+        state.pasteHandled = true;
+        if (state.clipboard) pasteElements(state.clipboard, state.copyText);
+      }, 120);
+      return;
+    }
     if (mod && key.toLowerCase() === "d") {
       e.preventDefault();
       duplicateSelection();
@@ -2208,7 +3551,20 @@ export async function mount(el, ctx) {
       }
       return;
     }
+    if (key === "Enter" && !mod && !e.altKey && state.selection.size === 1 && !isActionTarget(e.target)) {
+      const element = selectedElements()[0];
+      if (element && editElement(element)) e.preventDefault();
+      return;
+    }
     if (key === "Escape") {
+      if (state.gesture && DRAW_MODES.has(state.gesture.mode)) {
+        abortGesture();
+        return;
+      }
+      if (state.tool !== "select") {
+        setTool("select");
+        return;
+      }
       clearSelection();
       return;
     }
@@ -2219,6 +3575,18 @@ export async function mount(el, ctx) {
       }
       e.preventDefault();
       return;
+    }
+    if (!mod && !e.altKey && key.length === 1 && !state.gesture) {
+      if (Object.prototype.hasOwnProperty.call(TOOL_KEYS, lower)) {
+        e.preventDefault();
+        setTool(TOOL_KEYS[lower]);
+        return;
+      }
+      if ((lower === "t" || lower === "n") && !e.repeat) {
+        e.preventDefault();
+        addElement(lower === "t" ? "text" : "note", { at: pointerWorld(), focus: true });
+        return;
+      }
     }
     if (key === "ArrowLeft" || key === "ArrowRight" || key === "ArrowUp" || key === "ArrowDown") {
       if (!state.selection.size) return;
@@ -2442,6 +3810,10 @@ export async function mount(el, ctx) {
     const moved = gesture.moved;
     const mode = gesture.mode;
     gestureCleanup();
+    if (DRAW_MODES.has(mode)) {
+      if (mode === "marquee") afterSelection();
+      return;
+    }
     if (moved) {
       scheduleSave();
       if (mode === "move" || mode === "resize") renderInspector();
@@ -2450,7 +3822,17 @@ export async function mount(el, ctx) {
 
   // --- listeners -----------------------------------------------------------
 
+  stage.addEventListener("pointerdown", onStageCaptureDown, { capture: true, signal });
   stage.addEventListener("pointerdown", onStagePointerDown, { signal });
+  stage.addEventListener("pointermove", (e) => {
+    state.pointer.x = e.clientX;
+    state.pointer.y = e.clientY;
+    state.pointer.inside = true;
+  }, { passive: true, signal });
+  stage.addEventListener("pointerleave", () => { state.pointer.inside = false; }, { signal });
+  document.addEventListener("copy", onCopyOrCut, { signal });
+  document.addEventListener("cut", onCopyOrCut, { signal });
+  document.addEventListener("paste", onPaste, { signal });
   stage.addEventListener("wheel", onWheel, { passive: false, signal });
   window.addEventListener("pointermove", onPointerMove, { signal });
   window.addEventListener("pointerup", onPointerUp, { signal });

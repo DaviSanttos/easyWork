@@ -2,7 +2,7 @@
   "id": "canvas",
   "name": "Canvas",
   "version": "0.1.0",
-  "description": "Quadro livre de anotacoes, Kanban e planilhas, salvo localmente.",
+  "description": "Quadro livre de anotacoes, Kanban, planilhas e desenho, salvo localmente.",
   "permissions": [],
   "config": [],
   "backend": "backend.py",

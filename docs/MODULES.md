@@ -116,8 +116,13 @@ correspondente expoe so leitura; a UI monta a tela no `mount()`.
   o backend serve `GET /search` (somente leitura) para referenciar issues com `@`. Org e repo
   sao opcionais em `config` e ficam vazios por padrao.
 - `canvas` — submodulo `board` (desligado por padrao) com `nav: { "label": "Canvas", "path": "/canvas", "group": "Anotacoes" }`.
-  A UI mantem um quadro livre (notas, textos, kanban e planilhas) e o backend grava um JSON
+  A UI mantem um quadro livre (notas, textos, kanban, planilhas e desenho) e o backend grava um JSON
   por canvas em `~/.easywork/canvas/`, validando e normalizando o documento antes de salvar.
+  Tipos de elemento: `note`, `text`, `kanban`, `sheet`, `frame`, `draw` (traco livre:
+  `data.points` com ate 5000 pontos `[x, y]` ou `[x, y, pressao]` relativos a caixa) e `shape`
+  (`data.kind` em `rect|ellipse|diamond|line|arrow`; linha/seta guardam 2 pontos). Tracos e formas
+  tem `size` (`s|m|l|xl`), `dash` (`solid|dashed|dotted`), `opacity` (0.1 a 1) e, nas formas
+  fechadas, `fill` (`none|semi|solid`); a caixa vai de 1 a 20000. Ate 1000 elementos por canvas.
 
 ## Testar
 

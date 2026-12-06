@@ -1,10 +1,45 @@
-/* Canvas: shell de tres paineis, palco com pan/zoom e os tipos de elemento. */
+/* Canvas: prancheta de desenho tecnico.
+ *
+ * Direcao: folha milimetrada com regua nas bordas, elementos como papeis
+ * presos na prancheta (cada um com a cor numa faixa no topo), rotulos em
+ * monoespacada como num carimbo de projeto. Cantos quase retos, linhas finas,
+ * tracejado para o que e provisorio (blocos, slots de "novo", separadores).
+ *
+ * Tudo deriva das variaveis do nucleo (--text, --panel, --bg, --line,
+ * --accent...) via color-mix, entao os temas de modules/temas continuam
+ * valendo no claro e no escuro. A unica paleta propria e a cor do elemento,
+ * que ja vem do documento (--cv-color) e sempre e misturada com --panel.
+ */
+
+/* --- tokens --------------------------------------------------------------- */
+
+.cv-shell {
+  --cv-mono: ui-monospace, "Cascadia Mono", "Cascadia Code", "SF Mono", Consolas, Menlo, monospace;
+  --cv-s1: 4px;
+  --cv-s2: 8px;
+  --cv-s3: 12px;
+  --cv-s4: 16px;
+  --cv-s5: 24px;
+  --cv-r: 3px;
+  --cv-r2: 6px;
+  --cv-paper: color-mix(in srgb, var(--panel) 45%, var(--bg));
+  --cv-wash: color-mix(in srgb, var(--text) 4%, transparent);
+  --cv-hover: color-mix(in srgb, var(--text) 7%, transparent);
+  --cv-press: color-mix(in srgb, var(--text) 12%, transparent);
+  --cv-ink-2: color-mix(in srgb, var(--text) 70%, var(--panel));
+  --cv-rule: color-mix(in srgb, var(--text) 22%, var(--line));
+  --cv-grid-minor: color-mix(in srgb, var(--text) 5%, transparent);
+  --cv-grid-major: color-mix(in srgb, var(--text) 10%, transparent);
+  --cv-lift: 0 1px 0 color-mix(in srgb, var(--text) 5%, transparent), 0 12px 24px -16px rgba(0, 0, 0, 0.55);
+  --cv-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --cv-fast: 120ms;
+}
 
 /* --- shell ---------------------------------------------------------------- */
 
 .cv-shell {
-  --cv-rail-w: 230px;
-  --cv-insp-w: 280px;
+  --cv-rail-w: 236px;
+  --cv-insp-w: 272px;
   height: calc(100vh - 72px);
   height: calc(100dvh - 72px);
   min-height: 420px;
@@ -42,10 +77,84 @@
 
 .cv-sep {
   width: 1px;
-  height: 20px;
+  height: 18px;
   background: var(--line);
-  margin: 0 4px;
+  margin: 0 var(--cv-s1);
   flex: none;
+}
+
+.cv-ico {
+  flex: none;
+  display: block;
+}
+
+/* --- botoes --------------------------------------------------------------- */
+
+.cv-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--cv-r2);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--cv-fast) ease, border-color var(--cv-fast) ease, color var(--cv-fast) ease;
+}
+
+.cv-btn:hover:not(:disabled) {
+  border-color: var(--cv-rule);
+  background: var(--cv-hover);
+}
+
+.cv-btn:active:not(:disabled) {
+  background: var(--cv-press);
+}
+
+.cv-btn:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+.cv-btn.cv-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  /* --panel e o "papel" do tema: contrasta com o acento no claro e no escuro. */
+  color: var(--panel);
+  font-weight: 600;
+}
+
+.cv-btn.cv-primary:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 88%, var(--text));
+}
+
+.cv-btn.cv-icon {
+  width: 28px;
+  padding: 0;
+}
+
+.cv-btn.cv-mini {
+  height: 22px;
+  padding: 0 6px;
+  gap: 4px;
+  font-size: 11px;
+}
+
+.cv-btn.danger {
+  color: var(--bad);
+}
+
+.cv-btn.danger:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--bad) 45%, var(--line));
+  background: var(--bad-soft);
 }
 
 /* --- toolbar -------------------------------------------------------------- */
@@ -53,9 +162,10 @@
 .cv-toolbar {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--cv-s2);
   flex-wrap: wrap;
-  padding: 8px 10px;
+  min-height: 46px;
+  padding: var(--cv-s2) var(--cv-s3);
   background: var(--panel);
   border-bottom: 1px solid var(--line);
   flex: none;
@@ -64,110 +174,223 @@
 .cv-tgroup {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   min-width: 0;
 }
 
+.cv-toolbar .cv-btn {
+  border-color: transparent;
+  background: transparent;
+}
+
+.cv-toolbar .cv-btn:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--cv-hover);
+}
+
+.cv-toolbar .cv-btn:active:not(:disabled) {
+  background: var(--cv-press);
+}
+
+.cv-ident {
+  gap: var(--cv-s2);
+  padding-right: var(--cv-s3);
+  margin-right: var(--cv-s1);
+  border-right: 1px solid var(--line);
+}
+
+.cv-mark {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--cv-rule);
+  border-radius: var(--cv-r);
+  color: var(--accent);
+  background:
+    linear-gradient(var(--cv-grid-major), var(--cv-grid-major)) 50% 50% / 100% 1px no-repeat,
+    linear-gradient(var(--cv-grid-major), var(--cv-grid-major)) 50% 50% / 1px 100% no-repeat;
+}
+
 .cv-toolbar-title {
+  max-width: 180px;
   font-size: 13px;
   font-weight: 600;
-  max-width: 160px;
+  letter-spacing: -0.005em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.cv-btn {
-  font: inherit;
-  font-size: 12px;
-  line-height: 1.2;
-  padding: 5px 9px;
-  border-radius: 7px;
+/* Bandeja de ferramentas: um trilho rebaixado com os tipos de elemento. */
+.cv-add-group {
+  padding: 2px;
   border: 1px solid var(--line);
-  background: var(--panel-2);
+  border-radius: calc(var(--cv-r2) + 2px);
+  background: var(--cv-paper);
+}
+
+.cv-toolbar .cv-tool {
+  height: 26px;
+  padding: 0 9px 0 7px;
+  color: var(--cv-ink-2);
+}
+
+.cv-toolbar .cv-tool .cv-ico {
+  color: var(--muted);
+  transition: color var(--cv-fast) ease;
+}
+
+.cv-toolbar .cv-tool:hover:not(:disabled) {
+  background: var(--panel);
   color: var(--text);
-  cursor: pointer;
-  white-space: nowrap;
+  box-shadow: 0 0 0 1px var(--line);
 }
 
-.cv-btn:hover:not(:disabled) {
-  border-color: var(--accent);
+.cv-toolbar .cv-tool:hover:not(:disabled) .cv-ico {
+  color: var(--accent);
 }
 
-.cv-btn:disabled {
-  opacity: 0.4;
-  cursor: default;
+/* Bandeja de desenho: mesma calha rebaixada, botoes quadrados com a tecla
+   de atalho gravada no canto, como etiqueta de gaveta. */
+.cv-tool-tray {
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: calc(var(--cv-r2) + 2px);
+  background: var(--cv-paper);
 }
 
-.cv-btn.cv-primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #0b0d12;
-  font-weight: 600;
+.cv-toolbar .cv-pick {
+  position: relative;
+  width: 28px;
+  height: 26px;
+  border-radius: var(--cv-r);
+  color: var(--muted);
 }
 
-.cv-btn.cv-icon {
-  min-width: 30px;
-  padding: 5px 7px;
-  font-size: 14px;
-  text-align: center;
+.cv-toolbar .cv-pick:hover:not(:disabled) {
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 0 0 1px var(--line);
 }
 
-.cv-btn.cv-mini {
-  font-size: 11px;
-  padding: 3px 7px;
+.cv-toolbar .cv-pick[aria-pressed="true"],
+.cv-toolbar .cv-pick[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--panel);
+  color: var(--accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 55%, var(--line)), inset 0 -2px 0 var(--accent);
 }
 
-.cv-btn.danger {
-  color: var(--bad);
+.cv-pick-key {
+  position: absolute;
+  right: 2px;
+  bottom: 1px;
+  font-family: var(--cv-mono);
+  font-size: 7.5px;
+  line-height: 1;
+  letter-spacing: 0;
+  color: color-mix(in srgb, var(--text) 40%, transparent);
+  pointer-events: none;
+}
+
+.cv-tray-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 3px;
+  background: var(--line);
+}
+
+.cv-seg {
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: calc(var(--cv-r2) + 2px);
+}
+
+.cv-seg .cv-btn {
+  height: 24px;
+}
+
+.cv-seg .cv-btn.cv-icon {
+  width: 24px;
 }
 
 .cv-zoom-label {
-  min-width: 44px;
+  min-width: 42px;
+  font-family: var(--cv-mono);
+  font-size: 11px;
   text-align: center;
-  font-size: 12px;
-  color: var(--muted);
+  color: var(--cv-ink-2);
   font-variant-numeric: tabular-nums;
 }
 
+.cv-toolbar .cv-insp-toggle[aria-pressed="true"] {
+  background: var(--cv-press);
+}
+
+/* Status de gravacao: um ponto e uma palavra, sem pilula. */
 .cv-status {
-  font: inherit;
-  font-size: 11px;
-  padding: 4px 9px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  background: var(--panel-2);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--cv-r2);
+  background: transparent;
   color: var(--muted);
-  cursor: pointer;
+  font-family: var(--cv-mono);
+  font-size: 11px;
   white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--cv-fast) ease, color var(--cv-fast) ease;
 }
 
-.cv-status.is-saving {
-  color: var(--warn);
-  background: var(--warn-soft);
-  border-color: transparent;
+.cv-status::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.7;
+  flex: none;
 }
 
-.cv-status.is-saved {
-  color: var(--ok);
-  background: var(--ok-soft);
-  border-color: transparent;
+.cv-status:hover {
+  background: var(--cv-hover);
+}
+
+.cv-status.is-saving::before {
+  background: var(--warn);
+  opacity: 1;
+  animation: cv-pulse 1s ease-in-out infinite;
+}
+
+.cv-status.is-saved::before {
+  background: var(--ok);
+  opacity: 1;
 }
 
 .cv-status.is-error {
   color: var(--bad);
-  background: var(--bad-soft);
-  border-color: transparent;
 }
 
-/* --- rail esquerdo -------------------------------------------------------- */
+.cv-status.is-error::before {
+  background: var(--bad);
+  opacity: 1;
+}
+
+@keyframes cv-pulse {
+  50% { opacity: 0.3; }
+}
+
+/* --- rail esquerdo: indice de folhas ------------------------------------ */
 
 .cv-rail {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--cv-s2);
   min-height: 0;
-  padding: 10px;
+  padding: var(--cv-s3) var(--cv-s2) var(--cv-s2);
   background: var(--panel);
   border-right: 1px solid var(--line);
   overflow: hidden;
@@ -175,44 +398,69 @@
 
 .cv-rail-head {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
   gap: 6px;
-  min-height: 20px;
+  padding: 0 var(--cv-s1);
 }
 
-.cv-rail-title {
-  font-size: 12px;
+.cv-rail-title,
+.cv-insp-label,
+.cv-insp-head h2 {
+  font-family: var(--cv-mono);
+  font-size: 10px;
   font-weight: 600;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
 }
 
 .cv-rail-count {
-  font-size: 11px;
+  font-family: var(--cv-mono);
+  font-size: 10px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 
-.cv-new {
+/* "Novo canvas" e um slot tracejado: a proxima folha da pilha. */
+.cv-rail .cv-new {
   width: 100%;
+  justify-content: flex-start;
+  height: 32px;
+  padding: 0 10px;
+  border-style: dashed;
+  border-color: var(--cv-rule);
+  background: transparent;
+  color: var(--cv-ink-2);
+}
+
+.cv-rail .cv-new:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  color: var(--accent);
 }
 
 .cv-rail .cv-filter {
   width: 100%;
   min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--cv-r2);
+  background: var(--cv-paper);
+  color: var(--text);
   font: inherit;
   font-size: 12px;
-  padding: 6px 8px;
-  border-radius: 7px;
-  border: 1px solid var(--line);
-  background: var(--bg);
-  color: var(--text);
+}
+
+.cv-rail .cv-filter::placeholder {
+  color: var(--muted);
 }
 
 .cv-rail .cv-filter:focus {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-soft);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .cv-rail-list {
@@ -221,26 +469,54 @@
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding-right: 2px;
+  gap: 1px;
+  margin: 0 calc(-1 * var(--cv-s1));
+  padding: 2px var(--cv-s1);
 }
 
 .cv-rail-item {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 6px 8px;
-  border: 1px solid transparent;
-  border-radius: 8px;
+  position: relative;
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  align-items: start;
+  padding: 7px 8px 7px 6px;
+  border-radius: var(--cv-r);
+  transition: background-color var(--cv-fast) ease;
 }
 
 .cv-rail-item:hover {
-  background: var(--panel-2);
+  background: var(--cv-wash);
 }
 
 .cv-rail-item.on {
-  background: var(--accent-soft);
-  border-color: var(--accent-soft);
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+
+.cv-rail-item.on::before {
+  content: "";
+  position: absolute;
+  left: -4px;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.cv-rail-item.is-renaming {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.cv-rail-idx {
+  padding-top: 2px;
+  font-family: var(--cv-mono);
+  font-size: 10px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.cv-rail-item.on .cv-rail-idx {
+  color: var(--accent);
 }
 
 .cv-rail-open {
@@ -249,18 +525,15 @@
   align-items: flex-start;
   gap: 2px;
   width: 100%;
+  min-width: 0;
   padding: 0;
   border: 0;
+  border-radius: 2px;
   background: none;
   color: var(--text);
   font: inherit;
   text-align: left;
   cursor: pointer;
-  min-width: 0;
-}
-
-.cv-rail-open:hover {
-  border-color: transparent;
 }
 
 .cv-rail-name {
@@ -274,7 +547,8 @@
 
 .cv-rail-meta {
   width: 100%;
-  font-size: 11px;
+  font-family: var(--cv-mono);
+  font-size: 10px;
   color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -283,63 +557,81 @@
 
 .cv-rail-preview {
   width: 100%;
-  font-size: 11px;
-  color: var(--muted);
-  opacity: 0.9;
+  margin-top: 2px;
+  padding-left: 6px;
+  border-left: 1px solid var(--line);
+  font-size: 11.5px;
+  color: var(--cv-ink-2);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .cv-rail-actions {
+  position: absolute;
+  top: 5px;
+  right: 5px;
   display: flex;
-  gap: 8px;
+  gap: 1px;
+  padding: 1px;
+  border: 1px solid var(--line);
+  border-radius: var(--cv-r2);
+  background: var(--panel);
+  box-shadow: var(--cv-lift);
   opacity: 0;
-  transition: opacity 0.12s ease;
+  pointer-events: none;
+  transition: opacity var(--cv-fast) ease;
 }
 
 .cv-rail-item:hover .cv-rail-actions,
 .cv-rail-item:focus-within .cv-rail-actions {
   opacity: 1;
+  pointer-events: auto;
 }
 
 .cv-rail-act {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
   padding: 0;
   border: 0;
+  border-radius: var(--cv-r);
   background: none;
   color: var(--muted);
-  font: inherit;
-  font-size: 11px;
   cursor: pointer;
 }
 
 .cv-rail-act:hover {
-  color: var(--accent);
-  text-decoration: underline;
+  background: var(--cv-hover);
+  color: var(--text);
 }
 
 .cv-rail-act.danger:hover {
+  background: var(--bad-soft);
   color: var(--bad);
 }
 
 .cv-rail .cv-rail-rename {
   width: 100%;
   min-width: 0;
+  height: 28px;
+  padding: 0 7px;
+  border: 1px solid var(--accent);
+  border-radius: var(--cv-r);
+  background: var(--cv-paper);
+  color: var(--text);
   font: inherit;
   font-size: 13px;
   font-weight: 600;
-  padding: 4px 6px;
-  border-radius: 6px;
-  border: 1px solid var(--accent);
-  background: var(--bg);
-  color: var(--text);
   outline: none;
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .cv-rail-note {
-  padding: 10px 4px;
+  padding: var(--cv-s3) var(--cv-s1);
   font-size: 12px;
-  line-height: 1.4;
+  line-height: 1.45;
   color: var(--muted);
 }
 
@@ -347,21 +639,117 @@
   padding: 6px 2px;
 }
 
-/* --- palco ---------------------------------------------------------------- */
+/* --- palco: folha milimetrada ------------------------------------------- */
 
 .cv-stage {
+  --cv-cell: 20px;
+  --cv-ox: 0px;
+  --cv-oy: 0px;
+  --cv-ruler: 10px;
   position: relative;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background: var(--bg);
+  background-color: var(--cv-paper);
   touch-action: none;
   outline: none;
   cursor: default;
 }
 
+.cv-stage:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--accent-soft);
+}
+
+/* Grade em dois pesos: fina a cada celula do snap, mais marcada a cada 5. */
 .cv-stage.cv-grid-on {
-  background-image: radial-gradient(circle, var(--line) 1px, transparent 1.2px);
+  background-image:
+    linear-gradient(to right, var(--cv-grid-major) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--cv-grid-major) 1px, transparent 1px),
+    linear-gradient(to right, var(--cv-grid-minor) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--cv-grid-minor) 1px, transparent 1px);
+  background-size:
+    calc(var(--cv-cell) * 5) calc(var(--cv-cell) * 5),
+    calc(var(--cv-cell) * 5) calc(var(--cv-cell) * 5),
+    var(--cv-cell) var(--cv-cell),
+    var(--cv-cell) var(--cv-cell);
+  background-position: var(--cv-ox) var(--cv-oy);
+}
+
+.cv-stage.cv-grid-on.cv-grid-coarse {
+  --cv-grid-minor: transparent;
+}
+
+/* Reguas no topo e na esquerda, acompanhando o pan e o zoom. */
+.cv-stage.cv-grid-on::before,
+.cv-stage.cv-grid-on::after {
+  content: "";
+  position: absolute;
+  z-index: 15;
+  pointer-events: none;
+  --cv-tick: color-mix(in srgb, var(--text) 28%, transparent);
+}
+
+.cv-stage.cv-grid-on::before {
+  left: 0;
+  right: 0;
+  top: 0;
+  height: var(--cv-ruler);
+  border-bottom: 1px solid var(--line);
+  background:
+    linear-gradient(to right, var(--cv-tick) 1px, transparent 1px) var(--cv-ox) 100% / calc(var(--cv-cell) * 5) 7px repeat-x,
+    linear-gradient(to right, var(--cv-tick) 1px, transparent 1px) var(--cv-ox) 100% / var(--cv-cell) 3px repeat-x,
+    var(--panel);
+}
+
+.cv-stage.cv-grid-on::after {
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: var(--cv-ruler);
+  border-right: 1px solid var(--line);
+  background:
+    linear-gradient(to bottom, var(--cv-tick) 1px, transparent 1px) 100% var(--cv-oy) / 7px calc(var(--cv-cell) * 5) repeat-y,
+    linear-gradient(to bottom, var(--cv-tick) 1px, transparent 1px) 100% var(--cv-oy) / 3px var(--cv-cell) repeat-y,
+    var(--panel);
+}
+
+.cv-stage.cv-grid-on.cv-grid-coarse::before {
+  background:
+    linear-gradient(to right, var(--cv-tick) 1px, transparent 1px) var(--cv-ox) 100% / calc(var(--cv-cell) * 5) 7px repeat-x,
+    var(--panel);
+}
+
+.cv-stage.cv-grid-on.cv-grid-coarse::after {
+  background:
+    linear-gradient(to bottom, var(--cv-tick) 1px, transparent 1px) 100% var(--cv-oy) / 7px calc(var(--cv-cell) * 5) repeat-y,
+    var(--panel);
+}
+
+.cv-stage.cv-tool-hand {
+  cursor: grab;
+}
+
+.cv-stage.cv-tool-pen,
+.cv-stage.cv-tool-rect,
+.cv-stage.cv-tool-ellipse,
+.cv-stage.cv-tool-diamond,
+.cv-stage.cv-tool-line,
+.cv-stage.cv-tool-arrow {
+  cursor: crosshair;
+}
+
+.cv-stage.cv-tool-eraser {
+  cursor: cell;
+}
+
+/* Com ferramenta de criacao, nada dentro dos elementos reage ao hover. */
+.cv-stage:not(.cv-tool-select) .cv-el,
+.cv-stage:not(.cv-tool-select) .cv-el * {
+  cursor: inherit;
+}
+
+.cv-stage.cv-drawing {
+  user-select: none;
 }
 
 .cv-stage.cv-space {
@@ -392,6 +780,35 @@
   transform-origin: 0 0;
 }
 
+/* Selecao por area: retangulo tracejado em coordenadas de tela. */
+.cv-marquee {
+  position: absolute;
+  z-index: 16;
+  border: 1px dashed var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  pointer-events: none;
+}
+
+.cv-marquee[hidden] {
+  display: none;
+}
+
+/* Rascunho do traco/forma em andamento, no espaco do mundo. */
+.cv-draft {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 300000;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.cv-draft.cv-erase-trail .cv-ink {
+  stroke: var(--muted);
+}
+
+/* --- estados do palco ----------------------------------------------------- */
+
 .cv-stage-overlay {
   position: absolute;
   inset: 0;
@@ -399,8 +816,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
-  background: var(--bg);
+  padding: var(--cv-s5);
+  background: var(--cv-paper);
 }
 
 .cv-stage-overlay[hidden] {
@@ -416,53 +833,161 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 10px;
-  max-width: min(460px, 100%);
-  padding: 20px 22px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
+  gap: var(--cv-s3);
+  max-width: min(440px, 100%);
+  padding: var(--cv-s4) var(--cv-s4) var(--cv-s4);
+  border: 1px solid var(--cv-rule);
+  border-radius: var(--cv-r);
   background: var(--panel);
-  box-shadow: var(--shadow);
+  box-shadow: var(--cv-lift);
 }
 
 .cv-overlay-card h2 {
   margin: 0;
+  font-size: 17px;
+  letter-spacing: -0.01em;
 }
 
 .cv-overlay-card p {
   margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
 }
 
+/* Carimbo de projeto: a primeira linha e uma tabela de campo/valor. */
+.cv-titleblock {
+  padding-top: 0;
+}
+
+.cv-tb-row {
+  display: flex;
+  align-self: stretch;
+  margin: 0 calc(-1 * var(--cv-s4));
+  border-bottom: 1px solid var(--cv-rule);
+  font-family: var(--cv-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.cv-tb-key,
+.cv-tb-val {
+  padding: 6px var(--cv-s4);
+}
+
+.cv-tb-key {
+  border-right: 1px solid var(--cv-rule);
+}
+
+.cv-tb-val {
+  margin-left: auto;
+  border-left: 1px solid var(--cv-rule);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Canvas vazio: marca de origem e atalhos para os tres tipos principais. */
 .cv-empty-hint {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  font-size: 13px;
+  gap: 6px;
+  max-width: 420px;
+  padding: var(--cv-s5) 40px;
+  /* Halo do papel por tras do texto, para a grade nao competir com a leitura. */
+  background: radial-gradient(closest-side, var(--cv-paper) 72%, transparent);
+  font-size: 12.5px;
+  line-height: 1.5;
   color: var(--muted);
   text-align: center;
 }
 
+.cv-origin {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  margin-bottom: 6px;
+  border: 1px dashed var(--cv-rule);
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--accent);
+}
+
 .cv-empty-hint strong {
-  font-size: 15px;
+  font-family: var(--cv-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
   color: var(--text);
 }
+
+.cv-quick-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin: 8px 0 4px;
+  pointer-events: auto;
+}
+
+.cv-quick {
+  height: 32px;
+  padding: 0 12px 0 10px;
+  box-shadow: var(--cv-lift);
+}
+
+.cv-quick .cv-ico {
+  color: var(--accent);
+}
+
+.cv-empty-keys {
+  font-size: 11px;
+}
+
+.cv-shell kbd,
+.cv-keys kbd {
+  display: inline-block;
+  padding: 1px 5px;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: var(--cv-r);
+  background: var(--panel);
+  color: var(--text);
+  font-family: var(--cv-mono);
+  font-size: 10px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+/* --- skeleton, toast, fantasma ------------------------------------------- */
 
 .cv-skel {
   display: flex;
   flex-direction: column;
   gap: 8px;
   width: min(420px, 100%);
-  padding: 16px;
+  padding: var(--cv-s4);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--cv-r);
   background: var(--panel);
 }
 
+.cv-rail .cv-skel {
+  border: 0;
+  background: transparent;
+}
+
 .cv-skel-line {
-  height: 12px;
-  border-radius: 6px;
-  background: var(--panel-2);
+  height: 10px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--cv-wash) 0%, var(--cv-hover) 50%, var(--cv-wash) 100%) 0 0 / 200% 100%;
+  animation: cv-shimmer 1.4s linear infinite;
+}
+
+@keyframes cv-shimmer {
+  to { background-position: -200% 0; }
 }
 
 .cv-skel-line.w40 { width: 40%; }
@@ -474,22 +999,28 @@
 .cv-toast {
   position: absolute;
   left: 50%;
-  top: 14px;
+  top: 20px;
   z-index: 40;
   transform: translateX(-50%);
   max-width: calc(100% - 32px);
-  padding: 6px 12px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
+  padding: 7px 12px;
+  border: 1px solid var(--cv-rule);
+  border-radius: var(--cv-r);
   background: var(--panel);
   color: var(--text);
-  font-size: 12px;
-  box-shadow: var(--shadow);
+  font-family: var(--cv-mono);
+  font-size: 11px;
+  box-shadow: var(--cv-lift);
   pointer-events: none;
+  animation: cv-drop-in 160ms var(--cv-ease);
 }
 
 .cv-toast[hidden] {
   display: none;
+}
+
+@keyframes cv-drop-in {
+  from { opacity: 0; transform: translate(-50%, -4px); }
 }
 
 .cv-ghost {
@@ -497,16 +1028,17 @@
   z-index: 9999;
   pointer-events: none;
   max-width: 240px;
-  padding: 6px 8px;
+  padding: 7px 10px;
   border: 1px solid var(--accent);
-  border-radius: 6px;
+  border-radius: var(--cv-r);
   background: var(--panel);
   color: var(--text);
   font-size: 12px;
-  line-height: 1.35;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
-  opacity: 0.92;
+  line-height: 1.4;
+  box-shadow: 0 14px 28px -12px rgba(0, 0, 0, 0.5);
+  opacity: 0.95;
   overflow: hidden;
+  rotate: -1.5deg;
 }
 
 .cv-shell.cv-dragging-card {
@@ -517,7 +1049,7 @@
   cursor: grabbing;
 }
 
-/* --- elementos comuns ----------------------------------------------------- */
+/* --- elementos comuns: papeis sobre a prancheta -------------------------- */
 
 .cv-el {
   position: absolute;
@@ -525,20 +1057,31 @@
   flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--cv-r);
   background: var(--panel);
   color: var(--text);
-  box-shadow: var(--shadow);
+  box-shadow: var(--cv-lift);
   user-select: none;
 }
 
-.cv-el.cv-sel {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-  border-color: var(--accent);
+/* A cor do elemento vira uma faixa no topo, como fita de identificacao. */
+.cv-note,
+.cv-el-kanban,
+.cv-el-sheet {
+  box-shadow: inset 0 3px 0 var(--cv-color), var(--cv-lift);
 }
 
-.cv-el.cv-locked .cv-el-head {
+.cv-el.cv-sel {
+  outline: 1.5px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.cv-el.cv-sel.cv-locked {
+  outline-style: dashed;
+}
+
+.cv-el.cv-locked .cv-el-head,
+.cv-el.cv-locked .cv-frame-head {
   cursor: default;
 }
 
@@ -547,11 +1090,18 @@
   align-items: center;
   gap: 6px;
   flex: none;
-  min-height: 28px;
-  padding: 5px 8px;
+  min-height: 30px;
+  padding: 3px 10px 0;
   border-bottom: 1px solid var(--line);
-  background: var(--panel-2);
+  background: transparent;
   cursor: grab;
+}
+
+.cv-el-glyph {
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: color-mix(in srgb, var(--cv-color) 75%, var(--text));
 }
 
 .cv-el-title {
@@ -565,29 +1115,35 @@
 }
 
 .cv-el-title.is-placeholder {
-  color: var(--muted);
   font-weight: 500;
+  color: var(--muted);
 }
 
 .cv-el-kind {
   flex: none;
-  font-size: 10px;
-  letter-spacing: 0.05em;
+  padding: 1px 5px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  font-family: var(--cv-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
+/* Alca de redimensionar: um quadradinho de prancheta no canto. */
 .cv-resize {
   position: absolute;
-  right: 0;
-  bottom: 0;
+  right: 2px;
+  bottom: 2px;
   z-index: 5;
   display: none;
-  width: 16px;
-  height: 16px;
-  border-right: 2px solid var(--accent);
-  border-bottom: 2px solid var(--accent);
-  border-radius: 0 0 8px 0;
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid var(--accent);
+  border-radius: 1px;
+  background: var(--panel);
   cursor: nwse-resize;
 }
 
@@ -599,59 +1155,164 @@
   display: none;
 }
 
-/* --- nota ----------------------------------------------------------------- */
+/* --- desenho: tracos e formas -------------------------------------------- */
+
+/* A caixa do traco nao e um papel: sem fundo, sem borda, transparente ao
+   ponteiro. So o caminho de acerto (.cv-hit) recebe cliques. */
+.cv-el.cv-drawn-el {
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  pointer-events: none;
+}
+
+.cv-el.cv-drawn-el.cv-sel {
+  outline: 1px dashed var(--accent);
+  outline-offset: 6px;
+}
+
+.cv-drawn-el > .cv-resize {
+  right: -11px;
+  bottom: -11px;
+  pointer-events: auto;
+}
+
+.cv-drawn,
+.cv-draft {
+  overflow: visible;
+}
+
+.cv-drawn {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+
+.cv-drawn .cv-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: stroke;
+}
+
+.cv-drawn .cv-hit.cv-hit-fill {
+  fill: transparent;
+  pointer-events: all;
+}
+
+.cv-stage.cv-tool-select .cv-drawn .cv-hit {
+  cursor: move;
+}
+
+.cv-stage:not(.cv-tool-select) .cv-drawn .cv-hit {
+  pointer-events: none;
+}
+
+.cv-drawn .cv-ink,
+.cv-draft .cv-ink {
+  fill: none;
+  stroke: var(--cv-ink, var(--text));
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.cv-drawn .cv-ink.cv-ink-outline,
+.cv-draft .cv-ink.cv-ink-outline {
+  fill: var(--cv-ink, var(--text));
+  stroke: none;
+}
+
+.cv-drawn .cv-ink.cv-fill-semi,
+.cv-draft .cv-ink.cv-fill-semi {
+  fill: var(--cv-ink, var(--text));
+  fill-opacity: 0.16;
+}
+
+.cv-drawn .cv-ink.cv-fill-solid,
+.cv-draft .cv-ink.cv-fill-solid {
+  fill: color-mix(in srgb, var(--cv-ink, var(--text)) 42%, var(--panel));
+}
+
+.cv-el.cv-erasing {
+  opacity: 0.22;
+}
+
+/* --- nota: ficha pautada ------------------------------------------------- */
 
 .cv-note {
-  background: rgba(var(--cv-rgb), 0.16);
-  border-color: rgba(var(--cv-rgb), 0.5);
+  border-color: color-mix(in srgb, var(--cv-color) 38%, var(--line));
+  background: color-mix(in srgb, var(--cv-color) 14%, var(--panel));
 }
 
 .cv-note .cv-el-head {
-  background: rgba(var(--cv-rgb), 0.24);
-  border-bottom-color: rgba(var(--cv-rgb), 0.4);
+  border-bottom-color: color-mix(in srgb, var(--cv-color) 55%, transparent);
+}
+
+/* Primeiro clique so seleciona; o campo edita no segundo (ou duplo clique). */
+.cv-el:not(.cv-sel) :is(.cv-note-text, .cv-text-input, .cv-kb-cardtext, .cv-kb-coltitle, .cv-sh-input) {
+  cursor: default;
 }
 
 .cv-note-text {
+  --cv-lh: 22px;
   flex: 1;
   min-height: 0;
   width: 100%;
-  padding: 10px;
+  padding: 4px 12px 12px;
   border: 0;
-  border-radius: 0 0 9px 9px;
-  background: transparent;
+  background-color: transparent;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0 calc(var(--cv-lh) - 1px),
+    color-mix(in srgb, var(--cv-color) 24%, transparent) calc(var(--cv-lh) - 1px) var(--cv-lh)
+  );
+  background-position: 0 4px;
+  background-attachment: local;
   color: var(--text);
   font: inherit;
-  line-height: 1.45;
+  font-size: 13.5px;
+  line-height: var(--cv-lh);
   resize: none;
   outline: none;
-}
-
-.cv-note-text {
   user-select: text;
 }
 
-.cv-note-text:focus {
-  box-shadow: inset 0 0 0 2px var(--accent-soft);
+.cv-note-text::placeholder,
+.cv-text-input::placeholder,
+.cv-kb-cardtext::placeholder {
+  color: color-mix(in srgb, var(--muted) 80%, transparent);
 }
 
-/* --- texto ---------------------------------------------------------------- */
+/* --- texto: sem moldura, so tipografia --------------------------------- */
 
 .cv-text {
-  background: transparent;
   border-color: transparent;
-  border-left: 3px solid rgba(var(--cv-rgb), 0.8);
+  background: transparent;
   box-shadow: none;
 }
 
-.cv-text:hover {
-  border-color: var(--line);
+.cv-text:hover:not(.cv-sel) {
+  outline: 1px dashed var(--cv-rule);
+  outline-offset: 3px;
 }
 
 .cv-text .cv-el-head {
-  min-height: 22px;
-  padding: 2px 6px;
+  min-height: 20px;
+  padding: 0 10px;
   border-bottom: 0;
-  background: transparent;
+  opacity: 0.55;
+  transition: opacity var(--cv-fast) ease;
+}
+
+.cv-text:hover .cv-el-head,
+.cv-text.cv-sel .cv-el-head,
+.cv-text:focus-within .cv-el-head {
+  opacity: 1;
 }
 
 .cv-text .cv-el-title {
@@ -665,130 +1326,179 @@
   min-height: 0;
   width: 100%;
   padding: 2px 10px 10px;
-  user-select: text;
   border: 0;
+  /* Marca de margem na cor do elemento. */
+  border-left: 2px solid color-mix(in srgb, var(--cv-color) 70%, transparent);
   background: transparent;
   color: var(--text);
   font: inherit;
+  line-height: 1.45;
   resize: none;
   outline: none;
-  line-height: 1.4;
+  user-select: text;
 }
 
 .cv-text-input.cv-size-h1 {
-  font-size: 28px;
-  font-weight: 700;
-  line-height: 1.2;
+  font-size: 30px;
+  font-weight: 750;
+  line-height: 1.15;
+  letter-spacing: -0.022em;
 }
 
 .cv-text-input.cv-size-h2 {
   font-size: 20px;
   font-weight: 650;
   line-height: 1.25;
+  letter-spacing: -0.012em;
 }
 
 .cv-text-input.cv-size-body {
   font-size: 14px;
 }
 
-/* --- bloco/frame ---------------------------------------------------------- */
+/* --- bloco: area hachurada --------------------------------------------- */
 
 .cv-el-frame {
-  border: 1.5px dashed rgba(var(--cv-rgb), 0.8);
-  background: rgba(var(--cv-rgb), 0.045);
+  border: 1px dashed color-mix(in srgb, var(--cv-color) 65%, var(--line));
+  background:
+    repeating-linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--cv-color) 9%, transparent) 0 1px,
+      transparent 1px 10px
+    );
   box-shadow: none;
 }
 
 .cv-frame-head {
   display: flex;
   align-items: center;
-  padding: 6px 10px;
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 5px 10px;
+  border-right: 1px dashed color-mix(in srgb, var(--cv-color) 65%, var(--line));
+  border-bottom: 1px dashed color-mix(in srgb, var(--cv-color) 65%, var(--line));
+  border-radius: 0 0 var(--cv-r) 0;
+  background: color-mix(in srgb, var(--cv-color) 14%, var(--panel));
   cursor: grab;
 }
 
 .cv-el-frame .cv-el-title {
-  font-size: 13px;
+  font-family: var(--cv-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+
+.cv-el-frame .cv-el-title.is-placeholder {
   color: var(--muted);
 }
 
-/* --- kanban --------------------------------------------------------------- */
-
-.cv-el-kanban .cv-el-head {
-  border-bottom: 2px solid rgba(var(--cv-rgb), 0.7);
-}
+/* --- kanban: raias separadas por fio ------------------------------------ */
 
 .cv-kb-cols {
   flex: 1;
   min-height: 0;
   display: flex;
-  touch-action: pan-x pan-y;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 8px;
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
   overflow: auto;
   background: var(--panel);
+  touch-action: pan-x pan-y;
 }
 
 .cv-kb-col {
   flex: none;
-  width: 184px;
+  width: 196px;
   max-height: 100%;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 6px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--panel-2);
+  padding: 10px 8px;
+  border-right: 1px solid var(--line);
+  background: transparent;
   overflow-y: auto;
+  transition: background-color var(--cv-fast) ease;
 }
 
 .cv-kb-col.cv-drop {
-  border-color: var(--accent);
-  background: var(--accent-soft);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 
 .cv-kb-colhead {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   flex: none;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed var(--line);
 }
 
 .cv-kanban .cv-kb-coltitle {
   flex: 1;
   min-width: 0;
   width: 100%;
-  padding: 3px 4px;
-  user-select: text;
+  height: 22px;
+  padding: 0 4px;
   border: 1px solid transparent;
-  border-radius: 5px;
+  border-radius: 2px;
   background: transparent;
   color: var(--text);
-  font: inherit;
-  font-size: 12px;
+  font-family: var(--cv-mono);
+  font-size: 10.5px;
   font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
   outline: none;
+  user-select: text;
+}
+
+.cv-kanban .cv-kb-coltitle:hover {
+  border-color: var(--line);
 }
 
 .cv-kanban .cv-kb-coltitle:focus {
   border-color: var(--accent);
-  background: var(--panel);
+  background: var(--cv-paper);
+  text-transform: none;
+  letter-spacing: 0.02em;
+}
+
+.cv-kb-count {
+  flex: none;
+  min-width: 18px;
+  padding: 1px 4px;
+  border-radius: 2px;
+  background: var(--cv-wash);
+  color: var(--muted);
+  font-family: var(--cv-mono);
+  font-size: 10px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 .cv-kanban .cv-kb-x {
+  display: grid;
+  place-items: center;
   flex: none;
   width: 20px;
   height: 20px;
   padding: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--cv-r);
   background: transparent;
   color: var(--muted);
-  font: inherit;
-  font-size: 14px;
-  line-height: 1;
   cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--cv-fast) ease;
+}
+
+.cv-kb-colhead:hover .cv-kb-x,
+.cv-kb-colhead:focus-within .cv-kb-x {
+  opacity: 1;
 }
 
 .cv-kanban .cv-kb-x:hover {
@@ -799,64 +1509,78 @@
 .cv-kb-cards {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
   min-height: 8px;
 }
 
 .cv-kb-card {
   position: relative;
   flex: none;
-  padding: 2px;
+  padding: 0;
   border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--panel);
+  border-radius: var(--cv-r);
+  background: color-mix(in srgb, var(--text) 2.5%, var(--panel));
   cursor: grab;
+  transition: border-color var(--cv-fast) ease, box-shadow var(--cv-fast) ease;
+}
+
+.cv-kb-card:hover {
+  border-color: var(--cv-rule);
+}
+
+.cv-kb-card:focus-within {
+  border-color: var(--cv-rule);
+  box-shadow: inset 2px 0 0 var(--cv-color);
 }
 
 .cv-kb-card.cv-dragging {
-  opacity: 0.4;
+  opacity: 0.35;
+  border-style: dashed;
 }
 
 .cv-kb-grip {
   position: absolute;
-  top: 4px;
-  left: 3px;
+  top: 6px;
+  left: 2px;
   color: var(--muted);
-  font-size: 10px;
-  line-height: 1;
-  opacity: 0.65;
+  opacity: 0;
   cursor: grab;
+  transition: opacity var(--cv-fast) ease;
+}
+
+.cv-kb-card:hover .cv-kb-grip {
+  opacity: 0.8;
 }
 
 .cv-kanban .cv-kb-cardtext {
+  display: block;
   width: 100%;
-  min-height: 38px;
-  padding: 4px 16px 4px 18px;
-  user-select: text;
+  min-height: 40px;
+  padding: 6px 20px 6px 14px;
   border: 0;
   background: transparent;
   color: var(--text);
   font: inherit;
   font-size: 12px;
-  line-height: 1.4;
+  line-height: 1.45;
   resize: vertical;
   outline: none;
+  user-select: text;
 }
 
 .cv-kanban .cv-kb-carddel {
   position: absolute;
-  top: 2px;
-  right: 2px;
+  top: 4px;
+  right: 4px;
+  display: grid;
+  place-items: center;
   width: 16px;
   height: 16px;
   padding: 0;
   border: 0;
-  border-radius: 4px;
+  border-radius: 2px;
   background: transparent;
   color: var(--muted);
-  font: inherit;
-  font-size: 12px;
-  line-height: 1;
   cursor: pointer;
   opacity: 0;
 }
@@ -873,29 +1597,44 @@
 
 .cv-kanban .cv-kb-addcard,
 .cv-kanban .cv-kb-addcol {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   flex: none;
-  padding: 4px 6px;
-  border: 1px dashed var(--line);
-  border-radius: 6px;
+  padding: 5px 6px;
+  border: 1px dashed transparent;
+  border-radius: var(--cv-r);
   background: transparent;
   color: var(--muted);
-  font: inherit;
-  font-size: 11px;
+  font-family: var(--cv-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
   cursor: pointer;
+  transition: border-color var(--cv-fast) ease, color var(--cv-fast) ease;
 }
 
-.cv-kanban .cv-kb-addcard:hover,
-.cv-kanban .cv-kb-addcol:hover {
-  border-color: var(--accent);
-  color: var(--accent);
+.cv-kanban .cv-kb-addcard:hover:not(:disabled),
+.cv-kanban .cv-kb-addcol:hover:not(:disabled) {
+  border-color: var(--cv-rule);
+  color: var(--text);
+}
+
+.cv-kanban .cv-kb-addcard:disabled,
+.cv-kanban .cv-kb-addcol:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 .cv-kanban .cv-kb-addcol {
-  width: 120px;
-  min-height: 40px;
+  align-self: flex-start;
+  justify-content: center;
+  width: 108px;
+  min-height: 34px;
+  margin: 10px;
+  border-color: var(--line);
 }
 
-/* --- planilha ------------------------------------------------------------- */
+/* --- planilha: livro-razao ---------------------------------------------- */
 
 .cv-sh-wrap {
   flex: 1;
@@ -912,6 +1651,39 @@
   align-items: stretch;
   font-size: 12px;
   background: var(--panel);
+  font-variant-numeric: tabular-nums;
+}
+
+.cv-sh-corner,
+.cv-sh-colhead,
+.cv-sh-rownum {
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--text) 3%, var(--panel));
+  color: var(--muted);
+  font-family: var(--cv-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.06em;
+}
+
+.cv-sh-corner {
+  position: sticky;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  background:
+    linear-gradient(to top left, transparent calc(50% - 0.5px), var(--line) 50%, transparent calc(50% + 0.5px)),
+    color-mix(in srgb, var(--text) 3%, var(--panel));
+}
+
+.cv-sh-colhead {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
 }
 
 .cv-sh-rownum {
@@ -921,70 +1693,94 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  padding: 2px 4px;
-  border-right: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
-  background: var(--panel-2);
-  color: var(--muted);
-  font-size: 10px;
+  padding: 0 6px;
 }
 
 .cv-sheet .cv-sh-input {
   width: 100%;
   min-width: 0;
-  padding: 3px 4px;
-  user-select: text;
+  height: 26px;
+  padding: 0 6px;
   border: 0;
-  border-right: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  border-right: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
   background: var(--panel);
   color: var(--text);
   font: inherit;
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
   outline: none;
+  user-select: text;
+}
+
+.cv-sheet .cv-sh-input:hover {
+  background: color-mix(in srgb, var(--text) 2.5%, var(--panel));
 }
 
 .cv-sheet .cv-sh-input:focus {
   position: relative;
   z-index: 2;
-  background: var(--panel-2);
-  box-shadow: inset 0 0 0 2px var(--accent);
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
 }
 
 .cv-sheet .cv-sh-input.cv-sh-head {
-  background: rgba(var(--cv-rgb), 0.18);
+  background: color-mix(in srgb, var(--cv-color) 12%, var(--panel));
+  border-bottom: 1.5px solid color-mix(in srgb, var(--cv-color) 70%, var(--line));
   color: var(--text);
   font-weight: 600;
-  box-shadow: inset 0 -2px 0 rgba(var(--cv-rgb), 0.55);
 }
 
 .cv-sh-tools {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--cv-s3);
   flex: none;
   flex-wrap: wrap;
-  padding: 4px 6px;
+  padding: 4px 8px;
   border-top: 1px solid var(--line);
-  background: var(--panel-2);
+  background: color-mix(in srgb, var(--text) 3%, var(--panel));
+}
+
+.cv-sh-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.cv-sh-glabel {
+  margin-right: 4px;
+  font-family: var(--cv-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.cv-sh-tools .cv-btn.cv-mini {
+  width: 22px;
+  padding: 0;
+  border-color: var(--line);
+  background: var(--panel);
 }
 
 .cv-sh-sep {
   margin-left: auto;
-  padding-right: 2px;
-  font-size: 11px;
+  font-family: var(--cv-mono);
+  font-size: 10px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 
-/* --- inspetor ------------------------------------------------------------- */
+/* --- inspetor: ficha tecnica -------------------------------------------- */
 
 .cv-inspector {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--cv-s4);
   min-height: 0;
-  padding: 12px;
+  padding: var(--cv-s3) var(--cv-s4) var(--cv-s4);
   border-left: 1px solid var(--line);
   background: var(--panel);
   overflow-y: auto;
@@ -997,50 +1793,75 @@
 .cv-insp-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--cv-s2);
+  min-height: 24px;
 }
 
 .cv-insp-head h2 {
   margin: 0;
-  font-size: 13px;
+}
+
+.cv-insp-head .cv-btn.cv-mini {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+
+.cv-insp-head .cv-btn.cv-mini:hover {
+  background: var(--cv-hover);
+  color: var(--text);
 }
 
 .cv-insp-section {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
+  gap: var(--cv-s2);
 }
 
-.cv-insp-head + .cv-insp-section {
-  border-top: 0;
-  padding-top: 0;
-}
-
+/* Rotulo de secao com fio ate a borda, como cabecalho de ficha. */
 .cv-insp-label {
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: var(--cv-s2);
+}
+
+.cv-insp-label::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
 }
 
 .cv-type-pill {
+  display: inline-flex;
+  align-items: center;
   align-self: flex-start;
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: 11px;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--cv-r);
+  background: var(--cv-paper);
+  color: var(--text);
+  font-size: 12px;
   font-weight: 600;
+}
+
+.cv-type-pill .cv-ico {
+  color: var(--accent);
 }
 
 .cv-inspector .cv-field {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   min-width: 0;
-  font-size: 11px;
+  font-family: var(--cv-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: var(--muted);
 }
 
@@ -1048,120 +1869,230 @@
 .cv-inspector .cv-field select {
   width: 100%;
   min-width: 0;
-  padding: 5px 7px;
+  height: 28px;
+  padding: 0 8px;
   border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--bg);
+  border-radius: var(--cv-r);
+  background: var(--cv-paper);
   color: var(--text);
-  font: inherit;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
   outline: none;
+  transition: border-color var(--cv-fast) ease, box-shadow var(--cv-fast) ease;
+}
+
+.cv-inspector .cv-field input.cv-num {
+  font-family: var(--cv-mono);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cv-inspector .cv-field input:hover,
+.cv-inspector .cv-field select:hover {
+  border-color: var(--cv-rule);
 }
 
 .cv-inspector .cv-field input:focus,
 .cv-inspector .cv-field select:focus {
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-soft);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .cv-row2 {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  gap: var(--cv-s2);
 }
 
 .cv-swatches {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
 }
 
 .cv-swatch {
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   padding: 0;
-  border: 2px solid transparent;
-  border-radius: 50%;
+  border: 0;
+  border-radius: var(--cv-r);
   background: var(--cv-swatch);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 18%, transparent);
   cursor: pointer;
+  transition: transform var(--cv-fast) var(--cv-ease);
+}
+
+.cv-swatch:hover {
+  transform: translateY(-1px);
 }
 
 .cv-swatch[aria-pressed="true"] {
-  border-color: var(--text);
-  box-shadow: 0 0 0 2px var(--panel);
+  outline: 1.5px solid var(--text);
+  outline-offset: 2px;
 }
 
 .cv-check {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   font-size: 12px;
   color: var(--text);
   cursor: pointer;
 }
 
 .cv-check input {
-  width: 15px;
-  height: 15px;
+  width: 14px;
+  height: 14px;
   margin: 0;
   accent-color: var(--accent);
 }
 
+/* Linha de valor com pontilhado-guia entre rotulo e numero. */
 .cv-insp-line {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  align-items: baseline;
+  gap: 6px;
   font-size: 12px;
-  color: var(--muted);
+  color: var(--cv-ink-2);
+}
+
+.cv-insp-line::after {
+  content: "";
+  order: 1;
+  flex: 1;
+  min-width: 12px;
+  border-bottom: 1px dotted var(--cv-rule);
+  transform: translateY(-3px);
 }
 
 .cv-insp-line strong {
+  order: 2;
   color: var(--text);
+  font-family: var(--cv-mono);
+  font-size: 11.5px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
 .cv-insp-actions {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 6px;
+}
+
+.cv-insp-actions .cv-btn {
+  height: auto;
+  min-height: 28px;
+  padding: 5px 8px;
+  font-size: 11.5px;
+  line-height: 1.25;
+  white-space: normal;
+  text-align: center;
+}
+
+.cv-insp-line.cv-insp-sub {
+  padding-left: 10px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.cv-type-pill kbd {
+  margin-left: 2px;
+}
+
+/* Estilo de desenho: seletores segmentados de prancheta. */
+.cv-inspector .cv-style-field {
+  gap: 5px;
+}
+
+.cv-seg-pick {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  padding: 2px;
+  gap: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--cv-r);
+  background: var(--cv-paper);
+}
+
+.cv-seg-opt {
+  height: 24px;
+  min-width: 0;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--cv-ink-2);
+  font-family: var(--cv-mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--cv-fast) ease, color var(--cv-fast) ease;
+}
+
+.cv-seg-opt:hover {
+  background: var(--cv-hover);
+  color: var(--text);
+}
+
+.cv-seg-opt[aria-pressed="true"] {
+  background: var(--panel);
+  color: var(--accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 50%, var(--line));
+}
+
+.cv-swatch.cv-swatch-ink {
+  box-shadow: inset 0 0 0 1px var(--line), inset 0 0 0 3px var(--panel);
+}
+
+.cv-range-head {
+  display: flex;
+  justify-content: space-between;
+}
+
+.cv-range-head strong {
+  font-weight: 600;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.cv-inspector .cv-field input.cv-range {
+  height: 18px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  accent-color: var(--accent);
+  box-shadow: none;
 }
 
 .cv-empty-insp {
   margin: 0;
   font-size: 12px;
-  line-height: 1.45;
+  line-height: 1.5;
   color: var(--muted);
 }
 
 .cv-keys {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  gap: 5px 8px;
+  align-items: center;
+  gap: 6px 10px;
   margin: 0;
-  font-size: 11px;
-  color: var(--muted);
+  font-size: 11.5px;
+  color: var(--cv-ink-2);
 }
 
-.cv-keys dt {
-  margin: 0;
-}
-
+.cv-keys dt,
 .cv-keys dd {
   margin: 0;
   min-width: 0;
-}
-
-.cv-keys kbd {
-  display: inline-block;
-  padding: 1px 5px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--panel-2);
-  color: var(--text);
-  font-family: ui-monospace, "SF Mono", Menlo, monospace;
-  font-size: 10px;
-  white-space: nowrap;
 }
 
 /* --- foco visivel --------------------------------------------------------- */
@@ -1171,29 +2102,65 @@
 .cv-status:focus-visible,
 .cv-rail-open:focus-visible,
 .cv-rail-act:focus-visible,
-.cv-swatch:focus-visible,
-.cv-switch:focus-visible {
+.cv-seg-opt:focus-visible,
+.cv-swatch:focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  outline-offset: 2px;
 }
 
 .cv-rail .cv-rail-rename:focus-visible,
 .cv-inspector .cv-field input:focus-visible,
 .cv-inspector .cv-field select:focus-visible {
-  outline: 2px solid var(--accent-soft);
-  outline-offset: 0;
+  outline: none;
+}
+
+.cv-check input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 /* --- responsivo ----------------------------------------------------------- */
 
+/* A largura que importa e a da folha (o app tem menu lateral): com a bandeja
+   de desenho, os rotulos de "adicionar" saem antes de a barra quebrar. */
+.cv-shell {
+  container: cv-shell / inline-size;
+}
+
+@container cv-shell (max-width: 1380px) {
+  .cv-toolbar .cv-tool .cv-btn-label {
+    display: none;
+  }
+
+  .cv-toolbar .cv-tool {
+    width: 28px;
+    padding: 0;
+  }
+}
+
+@media (max-width: 1280px) {
+  .cv-toolbar .cv-tool .cv-btn-label {
+    display: none;
+  }
+
+  .cv-toolbar .cv-tool {
+    width: 28px;
+    padding: 0;
+  }
+}
+
 @media (max-width: 1100px) {
   .cv-shell {
-    --cv-rail-w: 200px;
-    --cv-insp-w: 240px;
+    --cv-rail-w: 204px;
+    --cv-insp-w: 244px;
   }
 
   .cv-toolbar-title {
     max-width: 110px;
+  }
+
+  .cv-insp-toggle .cv-btn-label {
+    display: none;
   }
 }
 
@@ -1238,7 +2205,13 @@
     padding: 6px;
   }
 
-  .cv-add-group {
+  .cv-ident {
+    border-right: 0;
+    padding-right: 0;
+  }
+
+  .cv-add-group,
+  .cv-tool-tray {
     order: 2;
     width: 100%;
     overflow-x: auto;
@@ -1246,6 +2219,17 @@
 
   .cv-rail-actions {
     opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+@media (hover: none) {
+  .cv-rail-actions,
+  .cv-kanban .cv-kb-x,
+  .cv-kanban .cv-kb-carddel,
+  .cv-kb-grip {
+    opacity: 1;
+    pointer-events: auto;
   }
 }
 
@@ -1257,5 +2241,9 @@
     transition: none !important;
     animation: none !important;
     scroll-behavior: auto !important;
+  }
+
+  .cv-ghost {
+    rotate: none;
   }
 }
