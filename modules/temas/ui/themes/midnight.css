@@ -1,0 +1,21 @@
+/* Meia-noite: azul profundo e acento ciano, so com variaveis do nucleo. */
+
+:root[data-theme="midnight"] {
+  --bg: #070b16;
+  --panel: #0d1424;
+  --panel-2: #121b2f;
+  --line: #1e2b45;
+  --text: #e6f0ff;
+  --muted: #8095b8;
+  --accent: #38d6ff;
+  --accent-soft: rgba(56, 214, 255, 0.16);
+  --ok: #37e0a0;
+  --ok-soft: rgba(55, 224, 160, 0.16);
+  --warn: #ffc857;
+  --warn-soft: rgba(255, 200, 87, 0.16);
+  --bad: #ff6b8a;
+  --bad-soft: rgba(255, 107, 138, 0.16);
+  --shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+  --radius: 10px;
+  color-scheme: dark;
+}

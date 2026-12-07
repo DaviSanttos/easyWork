@@ -1,0 +1,18 @@
+{
+  "id": "canvas",
+  "name": "Canvas",
+  "version": "0.1.0",
+  "description": "Quadro livre de anotacoes, Kanban, planilhas e desenho, salvo localmente.",
+  "permissions": [],
+  "config": [],
+  "backend": "backend.py",
+  "submodules": [
+    {
+      "id": "board",
+      "name": "Canvas",
+      "defaultOn": false,
+      "permissions": [],
+      "nav": { "label": "Canvas", "path": "/canvas", "group": "Anotacoes" }
+    }
+  ]
+}

@@ -78,12 +78,20 @@ Extensoes de recurso ligadas ao board:
 | `perfectview` | pacote com Board Cache, E4EbyE, Board Sort, Card View, BestOrder (ordem configuravel) e 4Speed (Ctrl+K) |
 | `issue-viewer` | painel lateral com detalhe, PRs, branches e historico da issue |
 | `pegasus-cursor` | cursor do site inteiro com cor e Rainbow Mode |
-| `discord-theme` | tema escuro no estilo Discord |
 | `enchance-animations` | movimento sutil em modais, drawer, botoes e entradas ocasionais (respeita reduced motion) |
 | `my-grid` | edicao da ordem da navbar esquerda com arrastar-e-soltar e salvar |
 | `terminals` | monta fluxos de comandos em sequencia, roda varios ao mesmo tempo e acompanha os logs lado a lado |
 
 Cada recurso do `perfectview` e um submodulo independente na aba **Extensoes**.
+
+### `temas`
+
+Aba **Temas** para escolher e personalizar o tema da aplicacao, com variantes Discord,
+Meia-noite e cor de acento. A escolha fica salva em `~/.easywork/themes.json`.
+Com a extensao ligada, o rodape troca o menu **Integracoes** e o botao **Alternar tema**
+por atalhos de icones (Extensoes, Conexoes e Temas); sem ela, o rodape volta ao menu
+e ao botao originais, com o tema claro/escuro salvo em `easywork.theme`.
+Ver [docs/TEMAS.md](docs/TEMAS.md).
 
 
 ### `ai-providers`

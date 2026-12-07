@@ -1,0 +1,3 @@
+/* Entrada da variante de alto contraste. O CSS base traz estrutura e paletas;
+   a variante certa e escolhida por data-discord-variant no <html>. */
+@import url("discord.css");

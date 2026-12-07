@@ -21,6 +21,9 @@ from . import __version__, agentrun, paths, registry
 from .ghwrite import ReviewDrafts
 from .ghclient import GitHub, GitHubError, fix_for_scopes
 
+CORE_BODY_LIMIT = 64_000
+MODULE_API_BODY_LIMIT = 2_000_000  # rotas de modulo aceitam payloads maiores
+
 
 class ApiError(Exception):
     def __init__(self, status: int, code: str, message: str, **extra: Any):
@@ -156,6 +159,7 @@ GLOBAL_RE = re.compile(r"^ui/[A-Za-z0-9_./-]+\.js$")
 def make_handler(core: Core, port_getter: Callable[[], int]):
     class Handler(BaseHTTPRequestHandler):
         server_version = "EasyWork/" + __version__
+        _body_limit = CORE_BODY_LIMIT
 
         def log_message(self, fmt: str, *args: Any) -> None:  # nunca loga query/corpo
             # Em app windowed (PyInstaller console=False) sys.stderr pode ser None.
@@ -191,7 +195,7 @@ def make_handler(core: Core, port_getter: Callable[[], int]):
 
         def _body(self) -> dict[str, Any]:
             n = int(self.headers.get("Content-Length") or 0)
-            if n > 64_000:
+            if n > self._body_limit:
                 raise ApiError(413, "too_large", "Corpo muito grande")
             if not n:
                 return {}
@@ -209,6 +213,9 @@ def make_handler(core: Core, port_getter: Callable[[], int]):
                 return self._error(403, "bad_host", "Host nao permitido")
             url = urlparse(self.path)
             path = url.path
+            self._body_limit = (
+                MODULE_API_BODY_LIMIT if path.startswith("/api/m/") else CORE_BODY_LIMIT
+            )
             if method != "GET":
                 if self.headers.get("X-EasyWork") != "1":
                     return self._error(403, "csrf", "Cabecalho X-EasyWork ausente")
