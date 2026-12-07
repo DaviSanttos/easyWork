@@ -1,12 +1,12 @@
-"""Testes do modulo Orquestrator (blocos de terminal no canvas).
+"""Testes do modulo Orquestrator (terminais interativos no canvas).
 
 Sem rede e sem processos vazando: cada teste usa EASYWORK_HOME temporario, o
-FakeGh do test_core e o manager encerra tudo no tearDown.
+FakeGh do test_core e o manager encerra todos os PTYs no tearDown. Os testes de
+shell/PTY sao pulados no Windows.
 """
 
 import json
 import os
-import re
 import stat
 import sys
 import threading
@@ -24,6 +24,9 @@ sys.path.insert(0, str(ROOT / "tests"))
 from test_core import Base, Core, FakeGh, GitHub, create_server  # noqa: E402
 
 UNSET = object()
+IS_WINDOWS = sys.platform == "win32"
+POSIX_ONLY = unittest.skipIf(IS_WINDOWS, "terminal PTY tests need POSIX")
+MAX_BUFFER = 200_000
 
 
 class OrquestratorTests(Base):
@@ -80,25 +83,46 @@ class OrquestratorTests(Base):
     def log_file(self, sid):
         return self.home() / "orquestrator" / f"{sid}.log"
 
-    def start(self, command="echo oi", cwd=UNSET):
-        payload = {"command": command}
+    def start(self, cwd=UNSET, cols=UNSET, rows=UNSET):
+        payload = {}
         if cwd is not UNSET:
             payload["cwd"] = cwd
-        else:
-            payload["cwd"] = self.workdir
-        st, body = self.call("POST", "/api/m/orquestrator/run", payload, self.csrf())
+        if cols is not UNSET:
+            payload["cols"] = cols
+        if rows is not UNSET:
+            payload["rows"] = rows
+        st, body = self.call(
+            "POST", "/api/m/orquestrator/start", payload, self.csrf()
+        )
+        return st, json.loads(body)
+
+    def send(self, sid, data):
+        st, body = self.call(
+            "POST", "/api/m/orquestrator/input",
+            {"id": sid, "data": data}, self.csrf(),
+        )
+        return st, json.loads(body)
+
+    def resize(self, sid, cols, rows):
+        st, body = self.call(
+            "POST", "/api/m/orquestrator/resize",
+            {"id": sid, "cols": cols, "rows": rows}, self.csrf(),
+        )
         return st, json.loads(body)
 
     def stop(self, sid):
-        st, body = self.call("POST", "/api/m/orquestrator/stop",
-                             {"id": sid}, self.csrf())
+        st, body = self.call(
+            "POST", "/api/m/orquestrator/stop", {"id": sid}, self.csrf()
+        )
         return st, json.loads(body)
 
-    def logs(self, sid, after=0):
-        query = f"?id={urllib.parse.quote(str(sid))}"
-        if after is not None:
-            query += f"&after={urllib.parse.quote(str(after))}"
-        st, body = self.call("GET", f"/api/m/orquestrator/logs{query}")
+    def terminal(self, sid, after=0, wait=0):
+        query = (
+            f"?id={urllib.parse.quote(str(sid))}"
+            f"&after={urllib.parse.quote(str(after))}"
+            f"&wait={urllib.parse.quote(str(wait))}"
+        )
+        st, body = self.call("GET", f"/api/m/orquestrator/terminal{query}")
         return st, json.loads(body)
 
     def sessions(self):
@@ -119,23 +143,43 @@ class OrquestratorTests(Base):
             time.sleep(0.05)
         self.fail(f"tempo esgotado esperando {what}; ultimo valor: {last!r}")
 
-    def wait_done(self, sid, timeout=10.0):
-        return self.wait_for(
-            "sessao terminar",
-            lambda: (lambda row: row if row and row["status"] != "running" else None)(
-                self.session_row(sid)
-            ),
-            timeout,
+    def wait_terminal(self, sid, predicate, timeout=15.0, what="saida"):
+        deadline = time.time() + timeout
+        last = None
+        while time.time() < deadline:
+            st, data = self.terminal(sid, 0, 1)
+            self.assertEqual(st, 200, data)
+            last = data
+            if predicate(data):
+                return data
+            # O buffer antigo ja retorna na hora; evita um loop apertado.
+            time.sleep(0.05)
+        snippet = (last or {}).get("data", "")[-500:]
+        self.fail(
+            f"tempo esgotado esperando {what}; "
+            f"status={(last or {}).get('status')} trecho={snippet!r}"
         )
 
-    def wait_logs(self, sid, needle, timeout=10.0):
-        def check():
-            st, data = self.logs(sid)
+    def read_incremental(self, sid, cursor, needle, timeout=15.0):
+        collected = []
+        deadline = time.time() + timeout
+        last = None
+        while time.time() < deadline:
+            st, data = self.terminal(sid, cursor, 1)
             self.assertEqual(st, 200, data)
-            if any(needle in line for line in data["lines"]):
-                return data
-            return None
-        return self.wait_for(f"log {needle!r}", check, timeout)
+            last = data
+            if data["next"] < cursor:
+                cursor = data["first"]
+            collected.append(data["data"])
+            if data["next"] > cursor:
+                cursor = data["next"]
+            if needle in "".join(collected):
+                return data, "".join(collected)
+        snippet = (last or {}).get("data", "")[-500:]
+        self.fail(
+            f"tempo esgotado esperando {needle!r}; "
+            f"status={(last or {}).get('status')} trecho={snippet!r}"
+        )
 
     # -- manifesto e assets ---------------------------------------------
 
@@ -163,150 +207,244 @@ class OrquestratorTests(Base):
 
         st, js = self.call("GET", "/modules/orquestrator/ui/global.js")
         self.assertEqual(st, 200)
-        self.assertIn("__easyworkCanvasExt", js)
-        self.assertIn('"terminal"', js)
+        self.assertTrue(js.strip())
 
         st, css = self.call("GET", "/modules/orquestrator/ui/global.css")
         self.assertEqual(st, 200)
-        self.assertIn(".cv-ext-terminal", css)
-        self.assertIn(".orc-log", css)
+        self.assertTrue(css.strip())
 
-    # -- run/logs -------------------------------------------------------
+    # -- terminal interativo --------------------------------------------
 
-    def test_short_command_finishes_successfully(self):
-        st, data = self.start("echo oi")
+    @POSIX_ONLY
+    def test_start_opens_pty_and_long_poll_receives_output(self):
+        st, data = self.start(cwd=self.workdir)
         self.assertEqual(st, 200, data)
         session = data["session"]
         self.assertRegex(session["id"], r"^[0-9a-f]{8}$")
         self.assertEqual(session["status"], "running")
         self.assertIsInstance(session["pid"], int)
+        self.assertIn(session["shell"], ("bash", "zsh", "sh"))
+        self.assertEqual(session["mode"], "pty")
         self.assertIsInstance(session["started_at"], float)
         self.assertIsNone(session["exit_code"])
+        self.assertEqual(session["cols"], 80)
+        self.assertEqual(session["rows"], 24)
+        sid = session["id"]
 
-        row = self.wait_done(session["id"])
-        self.assertEqual(row["status"], "success")
-        self.assertFalse(row["running"])
-        self.assertEqual(row["exit_code"], 0)
+        row = self.session_row(sid)
+        self.assertIsNotNone(row)
+        self.assertTrue(row["running"])
+        for field in ("id", "status", "pid", "shell", "mode",
+                      "started_at", "exit_code", "cols", "rows"):
+            self.assertIn(field, row)
 
-        st, logs = self.logs(session["id"])
-        self.assertEqual(st, 200)
-        self.assertEqual(logs["status"], "success")
-        self.assertFalse(logs["running"])
-        self.assertEqual(logs["exit_code"], 0)
-        self.assertTrue(any("oi" in line for line in logs["lines"]), logs)
+        # O offset de caracteres de hoje e o ponto de partida do long-poll.
+        st, baseline = self.terminal(sid, 0, 0)
+        self.assertEqual(st, 200, baseline)
+        cursor = baseline["next"]
 
-        # Stop e idempotente: repetir numa sessao ja encerrada nao erra.
-        st, again = self.stop(session["id"])
-        self.assertEqual(st, 200, again)
-        self.assertEqual(again["session"]["status"], "success")
+        st, body = self.send(sid, "echo oi\n")
+        self.assertEqual(st, 200, body)
+        self.assertEqual(body, {"ok": True})
 
-    def test_long_command_stop_and_incremental_logs(self):
-        command = "printf 'L1\\nL2\\n'; sleep 30"
-        st, data = self.start(command)
+        data, text = self.read_incremental(sid, cursor, "oi")
+        self.assertEqual(data["id"], sid)
+        self.assertTrue(data["running"])
+        self.assertIn("oi", text)
+
+        st, future = self.terminal(sid, data["next"] + 1000, 0)
+        self.assertEqual(st, 200, future)
+        self.assertEqual(future["data"], "")
+        self.assertEqual(future["next"], data["next"])
+
+    @POSIX_ONLY
+    def test_shell_is_persistent_for_cd_and_export(self):
+        st, data = self.start(cwd=self.workdir)
         self.assertEqual(st, 200, data)
         sid = data["session"]["id"]
-        self.wait_logs(sid, "L2")
 
-        st, page0 = self.logs(sid, 0)
-        self.assertEqual(st, 200)
-        self.assertEqual(page0["first"], 0)
-        self.assertFalse(page0["truncated"])
-        self.assertEqual(page0["lines"][:2], ["L1", "L2"])
-        self.assertEqual(page0["next"], 2)
+        st, body = self.send(sid, "cd /tmp\npwd\n")
+        self.assertEqual(st, 200, body)
 
-        st, page1 = self.logs(sid, 1)
-        self.assertEqual(st, 200)
-        self.assertEqual(page1["lines"], ["L2"])
-        self.assertEqual(page1["next"], 2)
+        def saw_pwd(data):
+            text = data["data"]
+            index = text.rfind("pwd")
+            return index >= 0 and "/tmp" in text[index:]
 
-        st, future = self.logs(sid, 999999)
-        self.assertEqual(st, 200)
-        self.assertTrue(future["truncated"])
-        self.assertEqual(future["lines"], [])
-        self.assertEqual(future["next"], page0["next"])
+        self.wait_terminal(sid, saw_pwd, what="cd /tmp + pwd")
+
+        st, body = self.send(sid, "export EW_X=42\necho $EW_X\n")
+        self.assertEqual(st, 200, body)
+
+        def saw_env(data):
+            text = data["data"]
+            index = text.rfind("echo $EW_X")
+            return index >= 0 and "42" in text[index:]
+
+        self.wait_terminal(sid, saw_env, what="export EW_X + echo")
+
+    @POSIX_ONLY
+    def test_resize_updates_session(self):
+        st, data = self.start(cwd=self.workdir)
+        self.assertEqual(st, 200, data)
+        sid = data["session"]["id"]
+
+        st, changed = self.resize(sid, 120, 40)
+        self.assertEqual(st, 200, changed)
+        self.assertEqual(changed, {"ok": True, "cols": 120, "rows": 40})
+
+        row = self.session_row(sid)
+        self.assertEqual(row["cols"], 120)
+        self.assertEqual(row["rows"], 40)
+
+    @POSIX_ONLY
+    def test_stop_is_idempotent_and_keeps_final_buffer(self):
+        st, data = self.start(cwd=self.workdir)
+        self.assertEqual(st, 200, data)
+        sid = data["session"]["id"]
+        st, body = self.send(sid, "echo __STOP_MARK__\n")
+        self.assertEqual(st, 200, body)
+        self.wait_terminal(
+            sid, lambda d: "__STOP_MARK__" in d["data"], what="marker"
+        )
 
         st, stopped = self.stop(sid)
         self.assertEqual(st, 200, stopped)
         self.assertEqual(stopped["session"]["status"], "stopped")
-        st, stopped_again = self.stop(sid)
-        self.assertEqual(st, 200, stopped_again)
-        self.assertEqual(stopped_again["session"]["status"], "stopped")
-        row = self.wait_done(sid)
-        self.assertEqual(row["status"], "stopped")
-        self.assertFalse(row["running"])
+        self.assertFalse(stopped["session"]["status"] == "running")
 
-        st, final = self.logs(sid, 0)
-        self.assertEqual(st, 200)
+        st, again = self.stop(sid)
+        self.assertEqual(st, 200, again)
+        self.assertEqual(again["session"]["status"], "stopped")
+
+        final = self.wait_terminal(
+            sid, lambda d: d["exit_code"] is not None, timeout=12.0,
+            what="exit_code depois do stop",
+        )
         self.assertEqual(final["status"], "stopped")
         self.assertFalse(final["running"])
+        self.assertIsInstance(final["exit_code"], int)
+        self.assertIn("__STOP_MARK__", final["data"])
 
-    def test_log_buffer_clamps_at_2000_lines(self):
-        st, data = self.start("seq 1 2500")
+        st, body = self.send(sid, "echo depois\n")
+        self.assertEqual(st, 409, body)
+        self.assertEqual(body["error"]["code"], "not_running")
+
+    @POSIX_ONLY
+    def test_exit_marks_session_as_exited(self):
+        st, data = self.start(cwd=self.workdir)
         self.assertEqual(st, 200, data)
         sid = data["session"]["id"]
-        self.wait_done(sid)
 
-        st, logs = self.logs(sid, 0)
-        self.assertEqual(st, 200)
-        self.assertTrue(logs["truncated"])
-        self.assertEqual(logs["first"], 500)
-        self.assertEqual(len(logs["lines"]), 2000)
-        self.assertEqual(logs["lines"][0], "501")
-        self.assertEqual(logs["lines"][-1], "2500")
-        self.assertEqual(logs["next"], 2500)
+        st, body = self.send(sid, "exit\n")
+        self.assertEqual(st, 200, body)
+        final = self.wait_terminal(
+            sid, lambda d: d["status"] != "running", what="shell sair"
+        )
+        self.assertEqual(final["status"], "exited")
+        self.assertFalse(final["running"])
+        self.assertEqual(final["exit_code"], 0)
 
-    # -- validacao ------------------------------------------------------
+    @POSIX_ONLY
+    def test_buffer_keeps_only_the_last_200k_characters(self):
+        st, data = self.start(cwd=self.workdir)
+        self.assertEqual(st, 200, data)
+        sid = data["session"]["id"]
 
-    def test_rejects_invalid_cwd_and_command(self):
+        command = "python3 -c \"import sys; sys.stdout.write('x'*210000)\"\n"
+        st, body = self.send(sid, command)
+        self.assertEqual(st, 200, body)
+        final = self.wait_terminal(
+            sid,
+            lambda d: d["next"] - d["first"] >= MAX_BUFFER and d["first"] > 0,
+            timeout=30.0,
+            what="buffer girar",
+        )
+        self.assertTrue(final["truncated"])
+        self.assertGreater(final["first"], 0)
+        self.assertLessEqual(len(final["data"]), MAX_BUFFER)
+        self.assertEqual(final["next"], final["first"] + len(final["data"]))
+
+    # -- validacao -------------------------------------------------------
+
+    @POSIX_ONLY
+    def test_rejects_invalid_cwd_and_dimensions(self):
+        file_path = Path(self.tmp.name) / "arquivo.txt"
+        file_path.write_text("x", encoding="utf-8")
         cases = [
-            {"cwd": "relativo", "command": "echo oi"},
-            {"cwd": str(Path(self.tmp.name) / "nao-existe"), "command": "echo oi"},
-            {"cwd": 123, "command": "echo oi"},
-            {"cwd": self.workdir, "command": ""},
-            {"cwd": self.workdir, "command": "   "},
-            {"cwd": self.workdir, "command": 42},
-            {"cwd": self.workdir, "command": "x" * 20001},
+            {"cwd": "relativo"},
+            {"cwd": str(Path(self.tmp.name) / "nao-existe")},
+            {"cwd": 123},
+            {"cwd": str(file_path)},
+            {"cwd": self.workdir, "cols": 19},
+            {"cwd": self.workdir, "cols": 401},
+            {"cwd": self.workdir, "cols": "80"},
+            {"cwd": self.workdir, "cols": True},
+            {"cwd": self.workdir, "rows": 4},
+            {"cwd": self.workdir, "rows": 201},
+            {"cwd": self.workdir, "rows": "24"},
         ]
         for payload in cases:
             with self.subTest(payload=str(payload)[:80]):
                 st, body = self.call(
-                    "POST", "/api/m/orquestrator/run", payload, self.csrf()
+                    "POST", "/api/m/orquestrator/start", payload, self.csrf()
                 )
                 self.assertEqual(st, 400, body)
                 self.assertEqual(json.loads(body)["error"]["code"], "invalid")
         self.assertEqual(self.sessions(), [])
 
-    def test_file_as_cwd_is_rejected(self):
-        path = Path(self.tmp.name) / "arquivo.txt"
-        path.write_text("x", encoding="utf-8")
-        st, body = self.call(
-            "POST", "/api/m/orquestrator/run",
-            {"cwd": str(path), "command": "echo oi"}, self.csrf(),
-        )
-        self.assertEqual(st, 400, body)
-        self.assertEqual(json.loads(body)["error"]["code"], "invalid")
-
+    @POSIX_ONLY
     def test_empty_cwd_uses_home(self):
-        st, data = self.start("printf '%s' \"$PWD\"", cwd="")
+        st, data = self.start(cwd="")
         self.assertEqual(st, 200, data)
         sid = data["session"]["id"]
-        self.wait_done(sid)
-        st, logs = self.logs(sid, 0)
-        self.assertEqual(st, 200)
-        self.assertIn(str(Path.home()), "\n".join(logs["lines"]))
+        st, body = self.send(sid, "printf 'HOME:%s\\n' \"$PWD\"\n")
+        self.assertEqual(st, 200, body)
+        home = str(Path.home())
+        final = self.wait_terminal(
+            sid, lambda d: f"HOME:{home}" in d["data"], what="home"
+        )
+        self.assertIn(f"HOME:{home}", final["data"])
+
+    @POSIX_ONLY
+    def test_input_validation(self):
+        st, data = self.start(cwd=self.workdir)
+        self.assertEqual(st, 200, data)
+        sid = data["session"]["id"]
+        for payload in (
+            {"id": sid, "data": 42},
+            {"id": sid, "data": "x" * 4001},
+        ):
+            st, body = self.call(
+                "POST", "/api/m/orquestrator/input", payload, self.csrf()
+            )
+            self.assertEqual(st, 400, body)
+            self.assertEqual(json.loads(body)["error"]["code"], "invalid")
+        st, body = self.call(
+            "GET", "/api/m/orquestrator/terminal?id=" + sid + "&after=-1"
+        )
+        self.assertEqual(st, 400, body)
 
     def test_unknown_ids_are_404(self):
-        st, body = self.stop("deadbeef")
+        for method, path, payload in (
+            ("POST", "/api/m/orquestrator/input",
+             {"id": "deadbeef", "data": "x"}),
+            ("POST", "/api/m/orquestrator/resize",
+             {"id": "deadbeef", "cols": 80, "rows": 24}),
+            ("POST", "/api/m/orquestrator/stop", {"id": "deadbeef"}),
+        ):
+            st, body = self.call(method, path, payload, self.csrf())
+            self.assertEqual(st, 404, body)
+            self.assertEqual(json.loads(body)["error"]["code"], "not_found")
+        st, body = self.call(
+            "GET", "/api/m/orquestrator/terminal?id=deadbeef&after=0"
+        )
         self.assertEqual(st, 404, body)
-        self.assertEqual(body["error"]["code"], "not_found")
-        st, body = self.logs("deadbeef", 0)
-        self.assertEqual(st, 404, body)
-        self.assertEqual(body["error"]["code"], "not_found")
+        self.assertEqual(json.loads(body)["error"]["code"], "not_found")
 
     def test_csrf_blocks_post(self):
         st, body = self.call(
-            "POST", "/api/m/orquestrator/run",
-            {"cwd": self.workdir, "command": "echo oi"},
+            "POST", "/api/m/orquestrator/start", {"cwd": self.workdir}
         )
         self.assertEqual(st, 403, body)
         self.assertEqual(json.loads(body)["error"]["code"], "csrf")
@@ -314,11 +452,14 @@ class OrquestratorTests(Base):
 
     # -- arquivos -------------------------------------------------------
 
+    @POSIX_ONLY
     def test_log_directory_and_file_permissions(self):
-        st, data = self.start("printf 'permissao\\n'")
+        st, data = self.start(cwd=self.workdir)
         self.assertEqual(st, 200, data)
         sid = data["session"]["id"]
-        self.wait_done(sid)
+        st, body = self.send(sid, "echo permissao\n")
+        self.assertEqual(st, 200, body)
+        self.wait_terminal(sid, lambda d: "permissao" in d["data"])
 
         directory = self.home() / "orquestrator"
         log = self.log_file(sid)

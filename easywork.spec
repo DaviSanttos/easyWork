@@ -15,11 +15,24 @@ from PyInstaller.building.datastruct import Tree
 
 datas = [("web", "web")]
 
+binaries = []
+
 hiddenimports = ["webview"]
 
 if sys.platform == "win32":
     # pywebview no Windows usa WinForms + WebView2 (Edge).
     hiddenimports += ["webview.platforms.winforms", "clr"]
+    # O terminal do Orquestrator usa ConPTY via pywinpty; sem empacotar o
+    # pacote nativo o build cai no fallback de pipe.
+    hiddenimports += ["winpty", "winpty.ptyprocess"]
+    try:
+        import winpty  # noqa: F401
+    except ImportError:
+        pass
+    else:
+        from PyInstaller.utils.hooks import collect_dynamic_libs
+
+        binaries += collect_dynamic_libs("winpty")
 elif sys.platform.startswith("linux"):
     # O backend Qt so entra no build quando o PySide6/QtPy estao instalados.
     # O qtpy resolve o binding em runtime, entao os modulos do QtWebEngine
@@ -49,7 +62,7 @@ elif sys.platform.startswith("linux"):
 a = Analysis(
     ["desktop.py"],
     pathex=["server"],
-    binaries=[],
+    binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,
     hookspath=[],
