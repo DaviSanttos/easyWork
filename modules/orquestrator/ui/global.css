@@ -1,0 +1,259 @@
+/* Orquestrator: bloco de terminal no canvas.
+ *
+ * Apple-like: vidro sutil, hairline, raio concentrico e tipografia do canvas.
+ * Tudo deriva das variaveis do canvas (--cv-*) com fallback para as variaveis
+ * do nucleo (--panel, --line, --text...), entao claro/escuro e temas valem.
+ * O log fica profundo nos dois temas, como um terminal de verdade.
+ */
+
+.cv-ext-terminal {
+  --orc-font: var(--cv-font, -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif);
+  --orc-line: var(--cv-hairline, var(--line, rgba(127, 127, 127, 0.22)));
+  --orc-fill-1: var(--cv-fill-1, rgba(127, 127, 127, 0.06));
+  --orc-fill-2: var(--cv-fill-2, rgba(127, 127, 127, 0.11));
+  --orc-fill-3: var(--cv-fill-3, rgba(127, 127, 127, 0.17));
+  --orc-text: var(--text, #e6e8ee);
+  --orc-text-2: var(--cv-text-2, var(--muted, #8b93a7));
+  --orc-ring: var(--cv-ring, var(--accent, #3ccf91));
+  --orc-danger: var(--cv-danger, var(--bad, #f06a6a));
+  --orc-success: #3ccf91;
+  --orc-r: var(--cv-r-control, 10px);
+  --orc-shadow: var(--cv-shadow-1, 0 1px 2px rgba(0, 0, 0, 0.10), 0 4px 12px -4px rgba(0, 0, 0, 0.16));
+
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 10px;
+  overflow: hidden;
+  border-radius: 12px;
+  color: var(--orc-text);
+  font-family: var(--orc-font);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+/* --- linha de controles ---------------------------------------------------- */
+
+.cv-ext-terminal .orc-bar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cv-ext-terminal .orc-in {
+  box-sizing: border-box;
+  min-width: 0;
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid var(--orc-line);
+  border-radius: var(--orc-r);
+  background: var(--orc-fill-1);
+  color: var(--orc-text);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+  outline: none;
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.06);
+  transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+}
+
+.cv-ext-terminal .orc-in::placeholder {
+  color: var(--orc-text-2);
+  opacity: 0.8;
+}
+
+.cv-ext-terminal .orc-in:hover {
+  background: var(--orc-fill-2);
+}
+
+.cv-ext-terminal .orc-in:focus {
+  border-color: var(--orc-ring);
+  background: var(--orc-fill-2);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--orc-ring) 22%, transparent);
+}
+
+.cv-ext-terminal .orc-cwd {
+  flex: 0 1 118px;
+}
+
+.cv-ext-terminal .orc-cmd {
+  flex: 1 1 140px;
+  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+/* --- botoes pill ----------------------------------------------------------- */
+
+.cv-ext-terminal .orc-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--orc-line);
+  border-radius: 15px;
+  background: var(--orc-fill-1);
+  color: var(--orc-text);
+  cursor: pointer;
+  outline: none;
+  box-shadow: var(--orc-shadow);
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, transform 140ms ease;
+}
+
+.cv-ext-terminal .orc-btn svg {
+  display: block;
+}
+
+.cv-ext-terminal .orc-btn:hover:not(:disabled) {
+  background: var(--orc-fill-2);
+}
+
+.cv-ext-terminal .orc-btn:active:not(:disabled) {
+  background: var(--orc-fill-3);
+  transform: scale(0.96);
+}
+
+.cv-ext-terminal .orc-btn:focus-visible {
+  border-color: var(--orc-ring);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--orc-ring) 24%, transparent);
+}
+
+.cv-ext-terminal .orc-btn:disabled {
+  opacity: 0.34;
+  cursor: default;
+  box-shadow: none;
+}
+
+.cv-ext-terminal .orc-run {
+  color: color-mix(in srgb, var(--orc-success) 62%, var(--orc-text));
+}
+
+.cv-ext-terminal .orc-stop {
+  color: var(--orc-danger);
+}
+
+/* --- pill de status -------------------------------------------------------- */
+
+.cv-ext-terminal .orc-pill {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--orc-line);
+  border-radius: 999px;
+  background: var(--orc-fill-1);
+  color: var(--orc-text-2);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.cv-ext-terminal .orc-dot {
+  display: block;
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--orc-text-2);
+  opacity: 0.7;
+}
+
+.cv-ext-terminal .orc-pill.is-running {
+  color: var(--orc-text);
+}
+
+.cv-ext-terminal .orc-pill.is-running .orc-dot {
+  background: var(--orc-success);
+  opacity: 1;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--orc-success) 20%, transparent);
+  animation: orc-pulse 1.6s ease-in-out infinite;
+}
+
+.cv-ext-terminal .orc-pill.is-success {
+  color: color-mix(in srgb, var(--orc-success) 58%, var(--orc-text));
+}
+
+.cv-ext-terminal .orc-pill.is-success .orc-dot {
+  background: var(--orc-success);
+  opacity: 1;
+}
+
+.cv-ext-terminal .orc-pill.is-failed {
+  color: var(--orc-danger);
+}
+
+.cv-ext-terminal .orc-pill.is-failed .orc-dot {
+  background: var(--orc-danger);
+  opacity: 1;
+}
+
+@keyframes orc-pulse {
+  0%, 100% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--orc-success) 18%, transparent); }
+  50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--orc-success) 6%, transparent); }
+}
+
+/* --- log ------------------------------------------------------------------- */
+
+.cv-ext-terminal .orc-log {
+  flex: 1 1 auto;
+  box-sizing: border-box;
+  min-height: 0;
+  margin: 0;
+  padding: 10px 11px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--orc-line);
+  border-radius: calc(var(--orc-r) + 2px);
+  background: color-mix(in srgb, var(--panel, #12151c) 18%, #070a0f);
+  color: color-mix(in srgb, var(--text, #e6e8ee) 22%, #e6edf3);
+  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  tab-size: 2;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.36);
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text, #e6e8ee) 22%, transparent) transparent;
+}
+
+.cv-ext-terminal .orc-log:empty::before {
+  content: "sem saída ainda";
+  color: color-mix(in srgb, var(--text, #e6e8ee) 42%, transparent);
+}
+
+.cv-ext-terminal .orc-log::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+.cv-ext-terminal .orc-log::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text, #e6e8ee) 24%, transparent);
+  background-clip: content-box;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cv-ext-terminal .orc-pill.is-running .orc-dot {
+    animation: none;
+  }
+
+  .cv-ext-terminal .orc-in,
+  .cv-ext-terminal .orc-btn {
+    transition: none;
+  }
+}

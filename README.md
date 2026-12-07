@@ -81,6 +81,7 @@ Extensoes de recurso ligadas ao board:
 | `enchance-animations` | movimento sutil em modais, drawer, botoes e entradas ocasionais (respeita reduced motion) |
 | `my-grid` | edicao da ordem da navbar esquerda com arrastar-e-soltar e salvar |
 | `terminals` | monta fluxos de comandos em sequencia, roda varios ao mesmo tempo e acompanha os logs lado a lado |
+| `orquestrator` | blocos de terminal dentro do canvas: rode comandos, acompanhe a saida ao vivo e pare quando quiser |
 
 Cada recurso do `perfectview` e um submodulo independente na aba **Extensoes**.
 

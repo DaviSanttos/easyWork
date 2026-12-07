@@ -1,0 +1,21 @@
+{
+  "id": "orquestrator",
+  "name": "Orquestrator",
+  "version": "0.1.0",
+  "description": "Blocos de terminal dentro do canvas: rode comandos e acompanhe a saida ao vivo.",
+  "permissions": [
+    "terminal:run"
+  ],
+  "backend": "backend.py",
+  "global": "ui/global.js",
+  "submodules": [
+    {
+      "id": "terminals",
+      "name": "Blocos de terminal no canvas",
+      "defaultOn": false,
+      "permissions": [
+        "terminal:run"
+      ]
+    }
+  ]
+}
