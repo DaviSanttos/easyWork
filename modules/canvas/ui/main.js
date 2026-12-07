@@ -95,9 +95,10 @@ const TYPE_META = {
   frame: { label: "Bloco", w: 620, h: 420, color: "#8b93a7" },
   draw: { label: "Traço", w: 1, h: 1, color: INK },
   shape: { label: "Forma", w: 160, h: 100, color: INK },
+  ext: { label: "Extensão", w: 420, h: 320, color: "#8b93a7" },
 };
 
-const TYPE_ORDER = ["note", "text", "kanban", "sheet", "frame", "draw", "shape"];
+const TYPE_ORDER = ["note", "text", "kanban", "sheet", "frame", "ext", "draw", "shape"];
 
 const SHORTCUTS = [
   ["1 2 3 4", "Selecionar, mão, caneta, borracha (V H P E)"],
@@ -146,6 +147,7 @@ const ICONS = {
   kanban: [[tile(3.5, 4.5, 4.75, 15, 1.6), SOFT], [tile(9.75, 4.5, 4.75, 10, 1.6), SOFT], [tile(16, 4.5, 4.75, 6.5, 1.6), SOFT]],
   sheet: [[tile(3.5, 5, 17, 14, 2.6), SOFT], "M3.5 9.75h17", "M3.5 14.4h17", "M9.5 9.75V19"],
   frame: [[tile(3.5, 4.5, 17, 15, 3.6), SOFT], "M7.25 8.5h5"],
+  terminal: ["M5.5 7.5 10.5 12l-5 4.5", "M12.5 17h6"],
   undo: ["M8.5 13.5l-4-4 4-4", "M4.5 9.5h9.75a5 5 0 0 1 0 10H11"],
   redo: ["M15.5 13.5l4-4-4-4", "M19.5 9.5H9.75a5 5 0 0 0 0 10H13"],
   minus: ["M6 12h12"],
@@ -284,6 +286,95 @@ function typeLabel(type) {
   return Object.prototype.hasOwnProperty.call(TYPE_META, type) ? TYPE_META[type].label : "Bloco";
 }
 
+// --- blocos de extensao ----------------------------------------------------
+//
+// O canvas nao conhece extensions concretas: le o registro global que cada
+// extensao publica em window.__easyworkCanvasExt antes do canvas montar (e
+// tolera registro tardio). O registro pode estar ausente quando o modulo esta
+// desligado; nesse caso o bloco continua no documento e mostra um aviso.
+
+const EXT_KIND_RE = /^[a-z][a-z0-9-]{1,30}$/;
+const EXT_MAX_KEYS = 60;
+const EXT_MAX_STRING = 8000;
+const EXT_MAX_JSON = 20000;
+
+function extRegistry() {
+  try {
+    const registry = typeof window !== "undefined" ? window.__easyworkCanvasExt : null;
+    return registry && typeof registry === "object" && !Array.isArray(registry) ? registry : {};
+  } catch {
+    return {};
+  }
+}
+
+function extDefinition(kind) {
+  if (typeof kind !== "string" || !EXT_KIND_RE.test(kind)) return null;
+  const def = extRegistry()[kind];
+  return def && typeof def === "object" && !Array.isArray(def) ? def : null;
+}
+
+function isPlainObject(value) {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+function extColor(def) {
+  return def && isHex(def.color) ? String(def.color).toLowerCase() : TYPE_META.ext.color;
+}
+
+function extIconName(def) {
+  const name = def && typeof def.icon === "string" ? def.icon : "";
+  return Object.prototype.hasOwnProperty.call(ICONS, name) ? name : "frame";
+}
+
+function extPayload(raw) {
+  if (!isPlainObject(raw)) return {};
+  const out = {};
+  let count = 0;
+  for (const [key, value] of Object.entries(raw)) {
+    if (count >= EXT_MAX_KEYS) break;
+    if (typeof key !== "string") continue;
+    if (typeof value === "string") out[key] = value.slice(0, EXT_MAX_STRING);
+    else if (typeof value === "number" && Number.isFinite(value)) out[key] = value;
+    else if (typeof value === "boolean" || value === null) out[key] = value;
+    else continue;
+    count += 1;
+  }
+  // O backend limita o JSON do payload; descarta as ultimas chaves se preciso.
+  const keys = Object.keys(out);
+  while (keys.length) {
+    const json = JSON.stringify(out);
+    const size = typeof TextEncoder !== "undefined"
+      ? new TextEncoder().encode(json).length
+      : json.length;
+    if (size <= EXT_MAX_JSON) break;
+    delete out[keys.pop()];
+  }
+  return out;
+}
+
+function extDefaults(def) {
+  if (!def || typeof def.defaults !== "function") return {};
+  try {
+    return extPayload(def.defaults());
+  } catch {
+    return {};
+  }
+}
+
+function extLabel(def, fallback = "Extensão") {
+  const label = def && typeof def.label === "string" ? def.label.trim() : "";
+  return label || fallback;
+}
+
+function elementLabel(element) {
+  if (!element) return "Bloco";
+  if (element.type === "ext") {
+    const data = isPlainObject(element.data) ? element.data : {};
+    return extLabel(extDefinition(data.kind));
+  }
+  return typeLabel(element.type);
+}
+
 function isEditableTarget(target) {
   if (!target || target.nodeType !== 1) return false;
   if (target.isContentEditable) return true;
@@ -340,6 +431,7 @@ function defaultData(type) {
   }
   if (type === "kanban") return defaultKanban();
   if (type === "sheet") return { cols: 6, rows: 4, header: true, cells: {} };
+  if (type === "ext") return { kind: "", payload: {} };
   return {};
 }
 
@@ -416,6 +508,21 @@ function normalizeElement(raw) {
     };
   } else if (type === "kanban") normalizedData = normalizeKanban(data);
   else if (type === "sheet") normalizedData = normalizeSheet(data);
+  else if (type === "ext") {
+    const kind = typeof data.kind === "string" ? data.kind : "";
+    if (!EXT_KIND_RE.test(kind)) return null;
+    const def = extDefinition(kind);
+    const source = isPlainObject(data.payload) ? data.payload : {};
+    let payloadSource = source;
+    if (def && typeof def.normalize === "function") {
+      try {
+        payloadSource = def.normalize(source);
+      } catch {
+        payloadSource = source;
+      }
+    }
+    normalizedData = { kind, payload: extPayload(payloadSource) };
+  }
   const drawn = type === "draw" || type === "shape";
   const w = drawn ? round1(clamp(Number(raw.w) || 1, 1, DRAWN_MAX)) : clampInt(Number(raw.w) || meta.w, MIN_W, MAX_W);
   const hh = drawn ? round1(clamp(Number(raw.h) || 1, 1, DRAWN_MAX)) : clampInt(Number(raw.h) || meta.h, MIN_H, MAX_H);
@@ -760,12 +867,16 @@ export async function mount(el, ctx) {
   };
 
   const historyFields = new WeakSet();
+  // Limpezas registradas pelos blocos de extensao (ex.: fechar um terminal ao
+  // reconstruir o DOM ou sair da rota). Uma lista por id de elemento.
+  const extCleanups = new Map();
   let toastTimer = 0;
   let railTimer = 0;
 
   // --- shell ---------------------------------------------------------------
 
   const addBtns = new Map();
+  const extAddBtns = new Map();
   const toolBtns = new Map();
   const titleLabel = h("span", { class: "cv-toolbar-title" }, "Canvas");
   const zoomLabel = h("span", { class: "cv-zoom-label", "aria-live": "off" }, "—");
@@ -811,6 +922,38 @@ export async function mount(el, ctx) {
     return button;
   }
 
+  function addExtButton(kind, def) {
+    const label = extLabel(def, kind);
+    const button = iconButton(extIconName(def), `Adicionar ${label.toLowerCase()}`, "", () => {
+      closePops();
+      addElement("ext", { kind });
+    }, { class: "cv-tool", "data-type": "ext", "data-kind": kind });
+    button.append(h("span", { class: "cv-btn-label", "aria-hidden": "true" }, label));
+    button.style.setProperty("--cv-mini", extColor(def));
+    extAddBtns.set(kind, button);
+    return button;
+  }
+
+  // O registro pode aparecer depois do mount: completa o menu sob demanda e
+  // remove botoes cuja extensao saiu do registro.
+  function syncExtButtons() {
+    const items = addGroup.wrap.querySelector(".cv-dock-items");
+    if (!items) return;
+    const registry = extRegistry();
+    for (const kind of Object.keys(registry)) {
+      if (extAddBtns.has(kind)) continue;
+      const def = extDefinition(kind);
+      if (!def) continue;
+      items.append(addExtButton(kind, def));
+    }
+    for (const [kind, button] of extAddBtns) {
+      if (!extDefinition(kind)) {
+        button.remove();
+        extAddBtns.delete(kind);
+      }
+    }
+  }
+
   function toolButton([id, label, key, glyph]) {
     const button = iconButton(glyph, label, `${toolDigit(id)} ou ${key}`, () => {
       closePops();
@@ -842,6 +985,8 @@ export async function mount(el, ctx) {
 
   const shapesGroup = dockGroup("shapes", "Formas", "shape", TOOLS.slice(4).map(toolButton));
   const addGroup = dockGroup("add", "Adicionar elemento", "plus", ["note", "text", "kanban", "sheet", "frame"].map(addButton));
+  syncExtButtons();
+  addGroup.trigger.addEventListener("click", syncExtButtons);
   const dockSep = () => h("span", { class: "cv-dock-sep", "aria-hidden": "true" });
 
   function closePops() {
@@ -1045,6 +1190,30 @@ export async function mount(el, ctx) {
       toastTimer = 0;
       if (node && node.isConnected) node.hidden = true;
     }, ms);
+  }
+
+  // --- limpeza de blocos de extensao ---------------------------------------
+
+  function registerExtCleanup(element, fn) {
+    if (!element || typeof fn !== "function") return;
+    let list = extCleanups.get(element.id);
+    if (!list) {
+      list = [];
+      extCleanups.set(element.id, list);
+    }
+    list.push(fn);
+  }
+
+  function runExtCleanups(ids = null) {
+    const targets = ids ? [...ids] : [...extCleanups.keys()];
+    for (const id of targets) {
+      const list = extCleanups.get(id);
+      if (!list) continue;
+      extCleanups.delete(id);
+      for (const fn of list) {
+        try { fn(); } catch { /* limpeza best effort */ }
+      }
+    }
   }
 
   // --- persistencia --------------------------------------------------------
@@ -1567,6 +1736,9 @@ export async function mount(el, ctx) {
   }
 
   function renderDoc(afterRender) {
+    // Blocos de extensao podem ter recursos vivos (sockets, terminadores); a
+    // limpeza roda antes de qualquer no do mundo ser descartado.
+    runExtCleanups();
     state.nodes.clear();
     state.titleNodes.clear();
     fill(world);
@@ -1602,7 +1774,7 @@ export async function mount(el, ctx) {
       class: `cv-el cv-el-${element.type} cv-${element.type}${state.selection.has(element.id) ? " cv-sel" : ""}${element.locked ? " cv-locked" : ""}`,
       "data-id": element.id,
       role: "group",
-      "aria-label": `${typeLabel(element.type)}${element.title ? `: ${element.title}` : ""}${element.locked ? " (bloqueado)" : ""}`,
+      "aria-label": `${elementLabel(element)}${element.title ? `: ${element.title}` : ""}${element.locked ? " (bloqueado)" : ""}`,
     });
     applyGeometry(node, element);
     applyColor(node, element);
@@ -1621,12 +1793,15 @@ export async function mount(el, ctx) {
 
   function head(element, kindText) {
     const placeholder = !element.title;
+    const isExt = element.type === "ext";
+    const def = isExt ? extDefinition(element.data && element.data.kind) : null;
+    const glyph = isExt ? extIconName(def) : element.type;
     const title = h("span", {
       class: `cv-el-title${placeholder ? " is-placeholder" : ""}`,
-    }, element.title || typeLabel(element.type));
+    }, element.title || elementLabel(element));
     state.titleNodes.set(element.id, title);
     return h("div", { class: "cv-el-head" },
-      h("span", { class: "cv-el-glyph", "aria-hidden": "true" }, icon(element.type, 16)),
+      h("span", { class: "cv-el-glyph", "aria-hidden": "true" }, icon(glyph, 16)),
       title,
       element.locked ? h("span", { class: "cv-el-lock", title: "Bloqueado" }, icon("lock", 14)) : null,
       kindText ? h("span", { class: "cv-el-kind" }, kindText) : null);
@@ -1687,12 +1862,61 @@ export async function mount(el, ctx) {
   }
 
   function buildElement(element) {
+    if (element.type === "ext") return buildExt(element);
     if (isDrawn(element)) return buildDrawn(element);
     if (element.type === "note") return buildNote(element);
     if (element.type === "text") return buildText(element);
     if (element.type === "frame") return buildFrame(element);
     if (element.type === "kanban") return buildKanban(element);
     return buildSheet(element);
+  }
+
+  // API oferecida ao build/inspector de uma extensao. update() mexe apenas no
+  // payload plano; rerender/history sao opt-in para nao reconstruir sem querer.
+  function extApi(element) {
+    return {
+      element,
+      canvasId: state.current && state.current.id,
+      update(patch, opts = {}) {
+        if (!element.data || typeof element.data !== "object") element.data = { kind: "", payload: {} };
+        if (!patch || typeof patch !== "object" || Array.isArray(patch)) return;
+        if (opts.history) pushHistory();
+        const current = isPlainObject(element.data.payload) ? element.data.payload : {};
+        element.data.payload = extPayload({ ...current, ...patch });
+        scheduleSave();
+        if (opts.rerender) renderDoc();
+      },
+      save() { scheduleSave(); },
+      history() { pushHistory(); },
+      toast(message) { toast(message); },
+      select() { if (!state.selection.has(element.id)) selectOnly(element.id); },
+      isSelected() { return state.selection.has(element.id); },
+      onCleanup(fn) { registerExtCleanup(element, fn); },
+    };
+  }
+
+  function buildExt(element) {
+    const node = elementNode(element);
+    node.classList.add("cv-el-ext");
+    const kind = element.data && element.data.kind;
+    if (typeof kind === "string" && EXT_KIND_RE.test(kind)) node.classList.add(`cv-ext-${kind}`);
+    const def = extDefinition(kind);
+    if (!def) {
+      node.append(head(element),
+        h("div", { class: "cv-ext-body" },
+          h("p", { class: "cv-muted" }, "Extensão indisponível (ligue o módulo nas Extensões)")));
+      return node;
+    }
+    node.append(head(element, extLabel(def)));
+    const body = h("div", { class: "cv-ext-body" });
+    try {
+      const content = typeof def.build === "function" ? def.build(element, extApi(element)) : null;
+      if (content) body.append(content);
+    } catch {
+      body.append(h("p", { class: "cv-muted" }, "Não foi possível carregar esta extensão."));
+    }
+    node.append(body);
+    return node;
   }
 
   // Traco/forma: o no cobre a caixa mas e transparente ao ponteiro; so o
@@ -2194,11 +2418,11 @@ export async function mount(el, ctx) {
     if (!node) return;
     const title = state.titleNodes.get(element.id) || node.querySelector(".cv-el-title");
     if (title) {
-      title.textContent = element.title || typeLabel(element.type);
+      title.textContent = element.title || elementLabel(element);
       title.classList.toggle("is-placeholder", !element.title);
     }
     node.classList.toggle("cv-untitled", !element.title);
-    node.setAttribute("aria-label", `${typeLabel(element.type)}${element.title ? `: ${element.title}` : ""}${element.locked ? " (bloqueado)" : ""}`);
+    node.setAttribute("aria-label", `${elementLabel(element)}${element.title ? `: ${element.title}` : ""}${element.locked ? " (bloqueado)" : ""}`);
   }
 
   function setGeometry(element, field, value) {
@@ -2289,6 +2513,13 @@ export async function mount(el, ctx) {
     if (!items.length) return;
     pushHistory();
     const ids = new Set(items.map((element) => element.id));
+    for (const element of items) {
+      if (element.type !== "ext") continue;
+      const def = extDefinition(element.data && element.data.kind);
+      if (!def || typeof def.onRemove !== "function") continue;
+      try { def.onRemove(element); } catch { /* a extensao nao pode impedir a remocao */ }
+    }
+    runExtCleanups(ids);
     state.doc.elements = state.doc.elements.filter((element) => !ids.has(element.id));
     state.selection = new Set();
     state.primary = null;
@@ -2332,6 +2563,11 @@ export async function mount(el, ctx) {
         column.id = uid();
         for (const card of column.cards || []) card.id = uid();
       }
+    }
+    // Duplicar/colar um bloco de extensao nunca compartilha a sessao viva.
+    if (element.type === "ext" && isPlainObject(data.payload)
+      && Object.prototype.hasOwnProperty.call(data.payload, "session")) {
+      data.payload.session = null;
     }
   }
 
@@ -2502,9 +2738,11 @@ export async function mount(el, ctx) {
     }
     const primary = primaryElement();
     const shape = primary.type === "shape";
+    const isExt = primary.type === "ext";
+    const extDef = isExt ? extDefinition(primary.data && primary.data.kind) : null;
     return [
-      shape ? primary.data.kind : primary.type,
-      shape ? SHAPE_LABELS[primary.data.kind] || typeLabel(primary.type) : typeLabel(primary.type),
+      isExt ? extIconName(extDef) : shape ? primary.data.kind : primary.type,
+      isExt ? elementLabel(primary) : shape ? SHAPE_LABELS[primary.data.kind] || typeLabel(primary.type) : typeLabel(primary.type),
       "",
       isDrawn(primary) ? drawnSettings(primary) : elementSettings(primary),
     ];
@@ -2663,6 +2901,17 @@ export async function mount(el, ctx) {
     ];
   }
 
+  function extInspectorNodes(element) {
+    const def = extDefinition(element.data && element.data.kind);
+    if (!def || typeof def.inspector !== "function") return [];
+    try {
+      const nodes = def.inspector(element, extApi(element));
+      return Array.isArray(nodes) ? nodes.filter(Boolean) : [];
+    } catch {
+      return [];
+    }
+  }
+
   function elementSettings(element) {
     const titleInput = h("input", {
       type: "text",
@@ -2696,13 +2945,16 @@ export async function mount(el, ctx) {
         }) : null),
       geometryGroup(element, { w: { min: MIN_W, max: MAX_W }, h: { min: MIN_H, max: MAX_H } }),
       lockAndActions(element),
+      ...(element.type === "ext" ? extInspectorNodes(element) : []),
     ];
   }
 
   function updateChrome() {
     const hasDoc = !!state.doc;
     const atLimit = hasDoc && state.doc.elements.length >= MAX_ELEMENTS;
+    syncExtButtons();
     for (const button of addBtns.values()) button.disabled = !hasDoc || atLimit;
+    for (const button of extAddBtns.values()) button.disabled = !hasDoc || atLimit;
     undoBtn.disabled = !hasDoc || state.historyPast.length === 0;
     redoBtn.disabled = !hasDoc || state.historyFuture.length === 0;
     fitBtn.disabled = !hasDoc;
@@ -2723,7 +2975,24 @@ export async function mount(el, ctx) {
       toast(`Limite de ${MAX_ELEMENTS} elementos`);
       return null;
     }
-    const meta = TYPE_META[type];
+    let meta = TYPE_META[type];
+    let extDef = null;
+    if (type === "ext") {
+      extDef = extDefinition(options.kind);
+      if (!extDef) {
+        toast("Extensão indisponível.");
+        return null;
+      }
+      const rawW = Number(extDef.w);
+      const rawH = Number(extDef.h);
+      meta = {
+        ...TYPE_META.ext,
+        label: extLabel(extDef),
+        color: extColor(extDef),
+        w: clampInt(Number.isFinite(rawW) ? rawW : TYPE_META.ext.w, MIN_W, MAX_W),
+        h: clampInt(Number.isFinite(rawH) ? rawH : TYPE_META.ext.h, MIN_H, MAX_H),
+      };
+    }
     if (!meta || isDrawn({ type })) return null;
     pushHistory();
     const view = state.doc.view;
@@ -2744,9 +3013,12 @@ export async function mount(el, ctx) {
       h: meta.h,
       z,
       color: meta.color,
-      title: type === "kanban" ? "Kanban" : type === "sheet" ? "Planilha" : type === "frame" ? "Bloco" : "",
+      title: type === "kanban" ? "Kanban" : type === "sheet" ? "Planilha" : type === "frame" ? "Bloco"
+        : type === "ext" ? meta.label.slice(0, MAX_ELEMENT_TITLE) : "",
       locked: false,
-      data: options.data || defaultData(type),
+      data: type === "ext"
+        ? { kind: options.kind, payload: extDefaults(extDef) }
+        : (options.data || defaultData(type)),
     };
     state.doc.elements.push(element);
     state.selection = new Set([element.id]);
@@ -4044,6 +4316,12 @@ export async function mount(el, ctx) {
     }
   }, { signal });
   window.addEventListener("pagehide", () => flushKeepalive(), { signal });
+  // Ao sair do canvas, blocos de extensao precisam soltar recursos (sessoes,
+  // sockets, listeners) mesmo que o DOM seja trocado pelo roteador.
+  window.addEventListener("easywork:route", (event) => {
+    const path = event && event.detail ? event.detail.path : "";
+    if (path !== "/canvas") runExtCleanups();
+  }, { signal });
 
   railTimer = setInterval(() => {
     if (state.disposed) return;
@@ -4055,6 +4333,7 @@ export async function mount(el, ctx) {
     if (state.disposed) return;
     flushKeepalive();
     state.disposed = true;
+    runExtCleanups();
     if (state.saveTimer) clearTimeout(state.saveTimer);
     if (toastTimer) clearTimeout(toastTimer);
     if (railTimer) clearInterval(railTimer);
