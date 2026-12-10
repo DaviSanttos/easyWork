@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+import gzip
 import json
 import os
 import re
+import time
 import urllib.error
+import urllib.parse
 import urllib.request
+import zlib
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timezone
 from typing import Any
 
 from easywork import registry
@@ -21,6 +26,21 @@ BUILDING = frozenset({
     "BUILDING", "DEPLOYING", "PENDING_BUILD", "PENDING_DEPLOY", "INITIALIZING",
 })
 BAD = frozenset({"ERROR", "FAILED", "CANCELED"})
+LOG_TYPES = frozenset({"BUILD", "DEPLOY", "RUN"})
+LOG_HOSTS = ("digitaloceanspaces.com", "ondigitalocean.app", "digitalocean.com")
+LOG_CONTENT_LIMIT = 300_000
+LOG_HISTORIC_MAX = 8
+LOG_HISTORIC_BYTES = 1_000_000
+LOG_LIVE_BYTES = 256 * 1024
+LOG_LIVE_SECONDS = 1.2
+
+_ANSI_RE = re.compile(
+    r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)"  # OSC (termina em BEL ou ST)
+    r"|\x1b\[[0-?]*[ -/]*[@-~]"           # CSI
+    r"|\x1b[()#][0-9A-Za-z]"              # selecao de charset
+    r"|\x1b[@-_]"                         # escapes de dois caracteres
+)
+_CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 
 class DOError(Exception):
@@ -42,7 +62,7 @@ class DOClient:
         req = urllib.request.Request(url, headers={
             "Authorization": f"Bearer {self.token}",
             "Accept": "application/json",
-            "User-Agent": "EasyWork-do-apps/0.1",
+            "User-Agent": "EasyWork-do-apps/0.2",
         })
         try:
             with urllib.request.urlopen(req, timeout=60) as resp:
@@ -68,6 +88,42 @@ class DOClient:
     def list_deployments(self, app_id: str, *, limit: int = 8) -> list[dict[str, Any]]:
         data = self._request(f"/apps/{app_id}/deployments?per_page={min(limit, 25)}")
         return [summarize_deployment(d) for d in (data.get("deployments") or [])][:limit]
+
+    def log_urls(self, app_id: str, deployment_id: str, log_type: str) -> dict[str, Any]:
+        """Endpoint agregado de logs do deployment (BUILD/DEPLOY/RUN)."""
+        path = f"/apps/{app_id}/deployments/{deployment_id}/logs?type={log_type}"
+        data = self._request(path)
+        return {
+            "historic_urls": data.get("historic_urls") or [],
+            "live_url": data.get("live_url"),
+        }
+
+    def fetch_url(self, url: str, timeout: float = 20,
+                  max_bytes: int = LOG_HISTORIC_BYTES) -> bytes:
+        """Baixa bytes de uma URL de log (sem token), apenas https e hosts da DO."""
+        _check_log_url(url)
+        deadline = time.monotonic() + max(0.1, float(timeout))
+        req = urllib.request.Request(url, headers={
+            "Accept": "text/plain, */*",
+            "User-Agent": "EasyWork-do-apps/0.2",
+        })
+        chunks: list[bytes] = []
+        total = 0
+        try:
+            with _OPENER.open(req, timeout=max(0.1, float(timeout))) as resp:
+                while total < max_bytes:
+                    if time.monotonic() > deadline:
+                        break
+                    chunk = resp.read(min(65536, max_bytes - total))
+                    if not chunk:
+                        break
+                    chunks.append(chunk)
+                    total += len(chunk)
+        except urllib.error.HTTPError as e:
+            raise DOError(e.code, f"Falha ao baixar log (HTTP {e.code}).") from e
+        except (urllib.error.URLError, OSError) as e:
+            raise DOError(502, "Falha de rede ao baixar log.") from e
+        return b"".join(chunks)
 
 
 def _progress_step(dep: dict[str, Any] | None) -> str | None:
@@ -155,6 +211,95 @@ def parse_favorites(raw: Any) -> list[str]:
         if UUID_RE.match(s):
             out.append(s)
     return out
+
+
+def clean_uuid(raw: Any, field: str = "id") -> str:
+    value = str(raw or "").strip()
+    if not UUID_RE.match(value):
+        raise ValueError(f"{field} invalido.")
+    return value
+
+
+def parse_log_type(raw: Any) -> str:
+    value = str(raw or "").strip().upper() or "BUILD"
+    if value not in LOG_TYPES:
+        raise ValueError("type invalido; use BUILD, DEPLOY ou RUN.")
+    return value
+
+
+def _check_log_url(url: Any) -> str:
+    """So aceita https em hosts da DigitalOcean (evita SSRF e vazamento de token)."""
+    value = str(url or "").strip()
+    parsed = urllib.parse.urlparse(value)
+    host = (parsed.hostname or "").lower().rstrip(".")
+    allowed = parsed.scheme == "https" and bool(host) and not parsed.username and not parsed.password
+    if allowed:
+        allowed = any(host == h or host.endswith("." + h) for h in LOG_HOSTS)
+    if not allowed:
+        raise DOError(502, "URL de log invalida.")
+    return value
+
+
+class _LogRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Revalida cada redirecionamento para nao furar a allowlist de hosts."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        target = urllib.parse.urljoin(req.full_url, newurl)
+        _check_log_url(target)
+        return super().redirect_request(req, fp, code, msg, headers, target)
+
+
+_OPENER = urllib.request.build_opener(_LogRedirectHandler())
+
+
+def _strip_ansi(text: str) -> str:
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    text = _ANSI_RE.sub("", text)
+    return _CTRL_RE.sub("", text)
+
+
+def _decode_log(raw: bytes, content_encoding: str | None = None) -> str:
+    data = raw or b""
+    if data[:2] == b"\x1f\x8b" or str(content_encoding or "").lower() == "gzip":
+        try:
+            data = gzip.decompress(data)
+        except (OSError, EOFError, zlib.error):
+            pass
+    return data.decode("utf-8", errors="replace")
+
+
+def _collect_logs(urls: Any, live_url: Any, fetch) -> tuple[str, int, bool, bool]:
+    """Concatena historico + live, limpa ANSI e mantem o final ao truncar."""
+    parts: list[str] = []
+    historic = 0
+    if isinstance(urls, str):
+        urls = [urls]
+    for url in list(urls or [])[:LOG_HISTORIC_MAX]:
+        raw = fetch(url, timeout=20, max_bytes=LOG_HISTORIC_BYTES)
+        parts.append(_decode_log(raw))
+        historic += 1
+
+    live = False
+    if isinstance(live_url, str) and live_url.strip():
+        if live_url.strip().lower().startswith("wss://"):
+            live = False
+        else:
+            try:
+                raw = fetch(live_url, timeout=LOG_LIVE_SECONDS, max_bytes=LOG_LIVE_BYTES)
+                parts.append(_decode_log(raw))
+                live = True
+            except DOError:
+                live = False
+
+    content = _strip_ansi("".join(parts))
+    truncated = len(content) > LOG_CONTENT_LIMIT
+    if truncated:
+        content = content[-LOG_CONTENT_LIMIT:]
+    return content, historic, live, truncated
+
+
+def _utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
 def favorites_from_state(module_id: str) -> list[str]:
@@ -270,6 +415,31 @@ def register(ctx):
             raise ctx.ApiError(502 if e.status >= 500 else e.status, "do_api", e.message) from e
         return {"app_id": app_id, "deployments": items}
 
+    def logs(req):
+        try:
+            app_id = clean_uuid(req.query.get("app"), "app")
+            deployment_id = clean_uuid(req.query.get("deployment"), "deployment")
+            log_type = parse_log_type(req.query.get("type"))
+        except ValueError as e:
+            raise ctx.ApiError(400, "invalid", str(e)) from e
+        try:
+            c = client()
+            urls = c.log_urls(app_id, deployment_id, log_type)
+            content, historic, live, truncated = _collect_logs(
+                urls.get("historic_urls"), urls.get("live_url"), c.fetch_url)
+        except DOError as e:
+            raise ctx.ApiError(502 if e.status >= 500 else e.status, "do_api", e.message) from e
+        return {
+            "app_id": app_id,
+            "deployment_id": deployment_id,
+            "type": log_type,
+            "content": content,
+            "historic": historic,
+            "live": live,
+            "truncated": truncated,
+            "fetched_at": _utc_now(),
+        }
+
     def put_favorites(req):
         body = req.json or {}
         raw = body.get("ids") if "ids" in body else body.get("favorites")
@@ -283,5 +453,6 @@ def register(ctx):
         Route("GET", "/status", status, "monitor"),
         Route("GET", "/apps", apps, "monitor"),
         Route("GET", "/deployments", deployments, "monitor"),
+        Route("GET", "/logs", logs, "monitor"),
         Route("PUT", "/favorites", put_favorites, "monitor"),
     ]
