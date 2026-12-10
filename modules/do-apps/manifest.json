@@ -1,8 +1,8 @@
 {
   "id": "do-apps",
   "name": "DigitalOcean Apps",
-  "version": "0.2.0",
-  "description": "Acompanha apps no App Platform da DigitalOcean: deploy em andamento, ultima build, falhas, favoritos e logs de build/deploy/run.",
+  "version": "0.3.0",
+  "description": "Acompanha apps no App Platform da DigitalOcean: deploy em andamento, ultima build, falhas, favoritos, logs de build/deploy/run e um widget de favoritos dentro do canvas.",
   "permissions": ["do:read-apps"],
   "config": [
     {
@@ -21,6 +21,7 @@
     }
   ],
   "backend": "backend.py",
+  "global": "ui/global.js",
   "submodules": [
     {
       "id": "monitor",
