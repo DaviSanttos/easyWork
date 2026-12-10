@@ -34,6 +34,9 @@ if sys.platform == "win32":
 
         binaries += collect_dynamic_libs("winpty")
 elif sys.platform.startswith("linux"):
+    # Modulos carregados dinamicamente pelo backend de terminal (PTY). O
+    # PyInstaller nao enxerga os backends dos modulos, entao listamos aqui.
+    hiddenimports += ["pty", "fcntl", "termios", "tty", "select"]
     # O backend Qt so entra no build quando o PySide6/QtPy estao instalados.
     # O qtpy resolve o binding em runtime, entao os modulos do QtWebEngine
     # precisam ser listados explicitamente para o PyInstaller.
