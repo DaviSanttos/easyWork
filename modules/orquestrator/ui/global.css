@@ -1,40 +1,30 @@
 /* Orquestrator: terminal interativo no canvas.
  *
- * Apple-like: vidro sutil, hairline, raio concentrico e tipografia do canvas.
- * Tudo deriva das variaveis do canvas (--cv-*) com fallback para as variaveis
- * do nucleo (--panel, --line, --text...), entao claro/escuro e temas valem.
+ * Apple-like e minimalista: o cabecalho do bloco e a unica moldura externa.
+ * Aqui ficam so o xterm (com um inset pequeno), um ponto de status discreto e
+ * os paineis flutuantes (menu de contexto e modo expandido).
  * O terminal em si e sempre escuro, como o Terminal.app, nos dois temas.
  */
 
 .cv-ext-terminal.orc-term {
   --orc-font: var(--cv-font, -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif);
-  --orc-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
   --orc-line: var(--cv-hairline, var(--line, rgba(127, 127, 127, 0.22)));
-  --orc-fill-1: var(--cv-fill-1, rgba(127, 127, 127, 0.06));
-  --orc-fill-2: var(--cv-fill-2, rgba(127, 127, 127, 0.11));
-  --orc-fill-3: var(--cv-fill-3, rgba(127, 127, 127, 0.17));
-  --orc-text: var(--text, #e6e8ee);
-  --orc-text-2: var(--cv-text-2, var(--muted, #8b93a7));
-  --orc-ring: var(--cv-ring, var(--accent, #3ccf91));
   --orc-danger: var(--cv-danger, var(--bad, #f06a6a));
   --orc-success: #3ccf91;
-  --orc-r: var(--cv-r-control, 10px);
-  --orc-shadow: var(--cv-shadow-1, 0 1px 2px rgba(0, 0, 0, 0.10), 0 4px 12px -4px rgba(0, 0, 0, 0.16));
   --orc-term-bg: #111318;
   --orc-term-fg: #e6edf3;
 
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  gap: 8px;
   width: 100%;
   height: 100%;
   min-width: 0;
   min-height: 0;
-  padding: 9px 10px 10px;
+  padding: 6px;
   overflow: hidden;
   border-radius: 12px;
-  color: var(--orc-text);
+  color: var(--orc-term-fg);
   font-family: var(--orc-font);
   font-size: 13px;
   line-height: 1.4;
@@ -42,191 +32,6 @@
 
 .cv-ext-terminal [hidden] {
   display: none !important;
-}
-
-/* --- barra de controles ---------------------------------------------------- */
-
-.cv-ext-terminal .orc-bar {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  box-sizing: border-box;
-  min-width: 0;
-  min-height: 34px;
-  padding: 2px 3px 2px 4px;
-  border: 1px solid var(--orc-line);
-  border-radius: 11px;
-  background: var(--orc-fill-1);
-  box-shadow: var(--orc-shadow);
-  -webkit-backdrop-filter: blur(14px) saturate(1.35);
-  backdrop-filter: blur(14px) saturate(1.35);
-}
-
-.cv-ext-terminal .orc-in {
-  box-sizing: border-box;
-  flex: 1 1 110px;
-  min-width: 0;
-  height: 28px;
-  padding: 0 9px;
-  border: 1px solid var(--orc-line);
-  border-radius: calc(var(--orc-r) - 2px);
-  background: var(--orc-fill-1);
-  color: var(--orc-text);
-  font: inherit;
-  font-size: 12px;
-  line-height: 1;
-  outline: none;
-  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.06);
-  transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
-}
-
-.cv-ext-terminal .orc-in::placeholder {
-  color: var(--orc-text-2);
-  opacity: 0.8;
-}
-
-.cv-ext-terminal .orc-in:hover:not(:disabled) {
-  background: var(--orc-fill-2);
-}
-
-.cv-ext-terminal .orc-in:focus {
-  border-color: var(--orc-ring);
-  background: var(--orc-fill-2);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--orc-ring) 22%, transparent);
-}
-
-.cv-ext-terminal .orc-cwd {
-  font-family: var(--orc-mono);
-  font-size: 11.5px;
-}
-
-.cv-ext-terminal .orc-cwd:disabled {
-  opacity: 0.5;
-}
-
-.cv-ext-terminal .orc-spacer {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-/* --- botoes circulares ----------------------------------------------------- */
-
-.cv-ext-terminal .orc-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 1px solid var(--orc-line);
-  border-radius: 50%;
-  background: var(--orc-fill-1);
-  color: var(--orc-text);
-  cursor: pointer;
-  outline: none;
-  box-shadow: var(--orc-shadow);
-  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, transform 140ms ease;
-}
-
-.cv-ext-terminal .orc-btn svg {
-  display: block;
-}
-
-.cv-ext-terminal .orc-btn:hover:not(:disabled) {
-  background: var(--orc-fill-2);
-}
-
-.cv-ext-terminal .orc-btn:active:not(:disabled) {
-  background: var(--orc-fill-3);
-  transform: scale(0.94);
-}
-
-.cv-ext-terminal .orc-btn:focus-visible {
-  border-color: var(--orc-ring);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--orc-ring) 24%, transparent);
-}
-
-.cv-ext-terminal .orc-btn:disabled {
-  opacity: 0.32;
-  cursor: default;
-  box-shadow: none;
-}
-
-.cv-ext-terminal .orc-restart {
-  color: color-mix(in srgb, var(--orc-success) 58%, var(--orc-text));
-}
-
-.cv-ext-terminal .orc-clear {
-  color: var(--orc-text-2);
-}
-
-.cv-ext-terminal .orc-clear:hover:not(:disabled) {
-  color: var(--orc-text);
-}
-
-/* --- pill de status -------------------------------------------------------- */
-
-.cv-ext-terminal .orc-pill {
-  display: inline-flex;
-  align-items: center;
-  flex: none;
-  gap: 5px;
-  height: 24px;
-  padding: 0 9px;
-  border: 1px solid var(--orc-line);
-  border-radius: 999px;
-  background: var(--orc-fill-1);
-  color: var(--orc-text-2);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.01em;
-  white-space: nowrap;
-}
-
-.cv-ext-terminal .orc-dot {
-  display: block;
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--orc-text-2);
-  opacity: 0.7;
-}
-
-.cv-ext-terminal .orc-pill.is-running {
-  color: var(--orc-text);
-}
-
-.cv-ext-terminal .orc-pill.is-running .orc-dot {
-  background: var(--orc-success);
-  opacity: 1;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--orc-success) 20%, transparent);
-  animation: orc-pulse 1.6s ease-in-out infinite;
-}
-
-.cv-ext-terminal .orc-pill.is-exited {
-  color: color-mix(in srgb, var(--orc-text) 76%, var(--orc-text-2));
-}
-
-.cv-ext-terminal .orc-pill.is-exited .orc-dot {
-  background: color-mix(in srgb, var(--orc-text) 46%, transparent);
-  opacity: 1;
-}
-
-.cv-ext-terminal .orc-pill.is-failed {
-  color: var(--orc-danger);
-}
-
-.cv-ext-terminal .orc-pill.is-failed .orc-dot {
-  background: var(--orc-danger);
-  opacity: 1;
-}
-
-@keyframes orc-pulse {
-  0%, 100% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--orc-success) 18%, transparent); }
-  50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--orc-success) 6%, transparent); }
 }
 
 /* --- area do xterm -------------------------------------------------------- */
@@ -239,14 +44,13 @@
   min-height: 0;
   overflow: hidden;
   border: 1px solid var(--orc-line);
-  border-radius: 10px;
+  border-radius: 9px;
   background: var(--orc-term-bg);
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.34);
 }
 
 .cv-ext-terminal .orc-xterm-host {
   position: absolute;
-  inset: 8px 6px 8px 10px;
+  inset: 6px;
   overflow: hidden;
 }
 
@@ -262,108 +66,283 @@
   scrollbar-color: rgba(230, 237, 243, 0.24) transparent;
 }
 
-.cv-ext-terminal .orc-xterm-host .xterm-viewport::-webkit-scrollbar {
+.cv-ext-terminal .orc-xterm-host .xterm-viewport::-webkit-scrollbar,
+.orc-expand-mount .xterm-viewport::-webkit-scrollbar {
   width: 10px;
   height: 10px;
 }
 
-.cv-ext-terminal .orc-xterm-host .xterm-viewport::-webkit-scrollbar-thumb {
+.cv-ext-terminal .orc-xterm-host .xterm-viewport::-webkit-scrollbar-thumb,
+.orc-expand-mount .xterm-viewport::-webkit-scrollbar-thumb {
   border: 3px solid transparent;
   border-radius: 999px;
   background: rgba(230, 237, 243, 0.26);
   background-clip: content-box;
 }
 
-.cv-ext-terminal .orc-xterm-host .xterm-viewport::-webkit-scrollbar-thumb:hover {
+.cv-ext-terminal .orc-xterm-host .xterm-viewport::-webkit-scrollbar-thumb:hover,
+.orc-expand-mount .xterm-viewport::-webkit-scrollbar-thumb:hover {
   background: rgba(230, 237, 243, 0.4);
   background-clip: content-box;
+}
+
+/* --- ponto de status ------------------------------------------------------ */
+
+.cv-ext-terminal .orc-status {
+  position: absolute;
+  z-index: 3;
+  top: 8px;
+  right: 8px;
+  display: block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(230, 237, 243, 0.34);
+  pointer-events: none;
+}
+
+.cv-ext-terminal .orc-status.is-running {
+  background: var(--orc-success);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--orc-success) 18%, transparent);
+}
+
+.cv-ext-terminal .orc-status.is-exited {
+  background: rgba(230, 237, 243, 0.34);
+}
+
+.cv-ext-terminal .orc-status.is-failed {
+  background: var(--orc-danger);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--orc-danger) 16%, transparent);
 }
 
 /* --- overlay sem sessao ---------------------------------------------------- */
 
 .cv-ext-terminal .orc-overlay {
   position: absolute;
+  z-index: 2;
   inset: 0;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 9px;
   box-sizing: border-box;
   padding: 16px;
   text-align: center;
-  background:
-    radial-gradient(130% 100% at 50% 38%, rgba(17, 19, 24, 0.20), rgba(17, 19, 24, 0.72)),
-    linear-gradient(180deg, rgba(255, 255, 255, 0.015), rgba(0, 0, 0, 0.06));
+  background: rgba(9, 11, 15, 0.62);
   -webkit-backdrop-filter: blur(1.5px);
   backdrop-filter: blur(1.5px);
+  cursor: pointer;
+  outline: none;
+}
+
+.cv-ext-terminal .orc-overlay.is-static {
+  cursor: default;
+}
+
+.cv-ext-terminal .orc-overlay:focus-visible {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--orc-success) 55%, transparent);
 }
 
 .cv-ext-terminal .orc-overlay-text {
   max-width: 90%;
   margin: 0;
-  color: rgba(230, 237, 243, 0.62);
+  color: rgba(230, 237, 243, 0.68);
   font-family: var(--orc-font);
-  font-size: 11.5px;
-  line-height: 1.35;
-}
-
-.cv-ext-terminal .orc-open {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 112px;
-  height: 32px;
-  padding: 0 17px;
-  border: 1px solid rgba(255, 255, 255, 0.17);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.085);
-  color: #eef2f7;
-  font: inherit;
   font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.005em;
-  cursor: pointer;
+  line-height: 1.35;
+}
+
+/* --- menu de contexto ------------------------------------------------------ */
+
+.orc-menu {
+  position: fixed;
+  z-index: 2147483002;
+  box-sizing: border-box;
+  min-width: 186px;
+  max-width: 280px;
+  padding: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  background: rgba(28, 30, 36, 0.86);
+  color: #e8edf3;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  font-size: 12.5px;
+  line-height: 1.3;
   outline: none;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.11),
-    0 1px 2px rgba(0, 0, 0, 0.24),
-    0 8px 24px -10px rgba(0, 0, 0, 0.5);
-  -webkit-backdrop-filter: blur(16px) saturate(1.5);
-  backdrop-filter: blur(16px) saturate(1.5);
-  transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease, box-shadow 140ms ease;
+    0 1px 2px rgba(0, 0, 0, 0.28),
+    0 12px 32px -8px rgba(0, 0, 0, 0.62);
+  -webkit-backdrop-filter: blur(22px) saturate(1.5);
+  backdrop-filter: blur(22px) saturate(1.5);
 }
 
-.cv-ext-terminal .orc-open:hover:not(:disabled) {
-  border-color: rgba(255, 255, 255, 0.26);
-  background: rgba(255, 255, 255, 0.14);
-}
-
-.cv-ext-terminal .orc-open:active:not(:disabled) {
-  background: rgba(255, 255, 255, 0.18);
-  transform: scale(0.975);
-}
-
-.cv-ext-terminal .orc-open:focus-visible {
-  border-color: rgba(111, 207, 151, 0.85);
-  box-shadow:
-    0 0 0 3px rgba(111, 207, 151, 0.24),
-    inset 0 1px 0 rgba(255, 255, 255, 0.11);
-}
-
-.cv-ext-terminal .orc-open:disabled {
-  opacity: 0.5;
+.orc-menu-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 26px;
+  padding: 5px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  white-space: nowrap;
   cursor: default;
+  outline: none;
+}
+
+.orc-menu-item:hover:not(:disabled),
+.orc-menu-item:focus-visible {
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.orc-menu-item:disabled {
+  opacity: 0.38;
+}
+
+.orc-menu-item.is-danger {
+  color: #ff8b8b;
+}
+
+.orc-menu-item.is-danger:hover:not(:disabled),
+.orc-menu-item.is-danger:focus-visible {
+  background: rgba(240, 106, 106, 0.16);
+  color: #ffa3a3;
+}
+
+.orc-menu-sep {
+  height: 1px;
+  margin: 5px 6px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* --- modo expandido -------------------------------------------------------- */
+
+.orc-expand {
+  position: fixed;
+  z-index: 2147483000;
+  inset: 0;
+  display: flex;
+  box-sizing: border-box;
+  padding: 20px;
+  background: rgba(5, 7, 10, 0.6);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  outline: none;
+}
+
+.orc-expand-panel {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
+  background: #0d0f13;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.4),
+    0 28px 80px -24px rgba(0, 0, 0, 0.8);
+}
+
+.orc-expand-head {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 8px;
+  box-sizing: border-box;
+  min-height: 38px;
+  padding: 6px 7px 6px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.025);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+}
+
+.orc-expand-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: rgba(232, 237, 243, 0.86);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.005em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.orc-expand-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: rgba(232, 237, 243, 0.62);
+  font-family: var(--orc-font, system-ui, sans-serif);
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+  outline: none;
+  transition: background-color 130ms ease, color 130ms ease;
+}
+
+.orc-expand-close:hover {
+  background: rgba(255, 255, 255, 0.09);
+  color: #f4f6fa;
+}
+
+.orc-expand-close:focus-visible {
+  border-color: rgba(111, 207, 151, 0.8);
+  box-shadow: 0 0 0 3px rgba(111, 207, 151, 0.22);
+}
+
+.orc-expand-body {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  box-sizing: border-box;
+  padding: 8px;
+}
+
+.orc-expand-mount {
+  position: absolute;
+  inset: 8px;
+  overflow: hidden;
+}
+
+.orc-expand-mount > .xterm {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+}
+
+.orc-expand-mount .xterm-viewport {
+  background-color: #111318 !important;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(230, 237, 243, 0.24) transparent;
+}
+
+@media (max-width: 640px) {
+  .orc-expand {
+    padding: 10px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cv-ext-terminal .orc-pill.is-running .orc-dot {
-    animation: none;
-  }
-
-  .cv-ext-terminal .orc-in,
-  .cv-ext-terminal .orc-btn,
-  .cv-ext-terminal .orc-open {
+  .orc-expand-close {
     transition: none;
   }
 }

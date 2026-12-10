@@ -4,8 +4,11 @@
 // bloco. A sessao (shell, PTY, buffer) vive no backend em /api/m/orquestrator;
 // o payload guarda somente o id da sessao. O xterm.js e vendorizado e carregado
 // uma unica vez, sem CDN em runtime (a CSP da aplicacao e 'self').
+//
+// A superficie e minima: so o xterm, um ponto de status e um menu de contexto
+// (botao direito). Expandir abre um segundo xterm ligado a mesma sessao.
 
-import { h, api as request } from "/web/ui.js";
+import { h, api as request, copyText } from "/web/ui.js";
 
 const API = "/api/m/orquestrator";
 const CSS_HREF = "/modules/orquestrator/ui/global.css";
@@ -15,7 +18,7 @@ const XTERM_CSS = `${VENDOR}xterm.css`;
 const FIT_JS = `${VENDOR}xterm-addon-fit.js`;
 const FIT_DEBOUNCE = 150;
 const POLL_RETRY = 900;
-const SVG_NS = "http://www.w3.org/2000/svg";
+const MENU_EDGE = 8;
 const nextFrame = typeof requestAnimationFrame === "function"
   ? requestAnimationFrame
   : (fn) => setTimeout(fn, 0);
@@ -48,6 +51,23 @@ const TERM_THEME = {
 };
 
 let vendorPromise = null;
+
+function terminalOptions() {
+  return {
+    cursorBlink: true,
+    cursorStyle: "bar",
+    cursorInactiveStyle: "outline",
+    fontFamily: 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace',
+    fontSize: 12.5,
+    lineHeight: 1.25,
+    letterSpacing: 0,
+    scrollback: 2000,
+    scrollOnUserInput: true,
+    allowTransparency: false,
+    convertEol: false,
+    theme: TERM_THEME,
+  };
+}
 
 // --- assets ---------------------------------------------------------------
 
@@ -147,28 +167,11 @@ function payloadOf(element) {
 function normalize(payload) {
   const p = payload && typeof payload === "object" ? payload : {};
   return {
+    // cwd continua no payload por compatibilidade; a interface nao o edita mais
+    // e a sessao sempre abre no home.
     cwd: String(p.cwd == null ? "" : p.cwd).slice(0, 4000),
     session: typeof p.session === "string" && p.session ? p.session : null,
   };
-}
-
-function icon(kind) {
-  const svg = document.createElementNS(SVG_NS, "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("width", "15");
-  svg.setAttribute("height", "15");
-  svg.setAttribute("aria-hidden", "true");
-  svg.setAttribute("focusable", "false");
-  const path = document.createElementNS(SVG_NS, "path");
-  path.setAttribute("fill", "currentColor");
-  path.setAttribute(
-    "d",
-    kind === "restart"
-      ? "M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"
-      : "M15.5 3.5l5 5L11 18H6v-5L15.5 3.5zm0 2.83L7.33 14.5 9.5 16.67 17.67 8.5 15.5 6.33zM4 20h16v1.5H4z",
-  );
-  svg.append(path);
-  return svg;
 }
 
 function errorText(err) {
@@ -179,6 +182,13 @@ function errorText(err) {
 function clampInt(value, min, fallback) {
   const n = Number(value);
   return Number.isFinite(n) ? Math.max(min, Math.floor(n)) : fallback;
+}
+
+function closeTo(term, layout) {
+  if (!term) return false;
+  const cols = clampInt(term.cols, 2, 80);
+  const rows = clampInt(term.rows, 1, 24);
+  return !!layout && layout.cols === cols && layout.rows === rows;
 }
 
 function build(element, api) {
@@ -200,89 +210,59 @@ function build(element, api) {
   let fitFrame = 0;
   let lastSent = null;
   let lastToast = "";
+  let menuEl = null;
+  let menuCleanup = null;
+  let expanded = null;
 
   // -- corpo ---------------------------------------------------------------
 
-  const cwdInput = h("input", {
-    class: "orc-in orc-cwd",
-    type: "text",
-    value: payload.cwd,
-    placeholder: "pasta inicial (vazio = home)",
-    autocomplete: "off",
-    autocapitalize: "off",
-    spellcheck: "false",
-    "aria-label": "Pasta inicial do terminal",
+  const statusDot = h("span", {
+    class: "orc-status is-idle",
+    role: "img",
+    title: "Terminal parado",
+    "aria-label": "Terminal parado",
   });
 
-  const restartBtn = h("button", {
-    class: "orc-btn orc-restart",
-    type: "button",
-    title: "Reiniciar terminal",
-    "aria-label": "Reiniciar terminal",
-  }, icon("restart"));
-
-  const clearBtn = h("button", {
-    class: "orc-btn orc-clear",
-    type: "button",
-    title: "Limpar a tela (a sessao continua)",
-    "aria-label": "Limpar a tela",
-  }, icon("clear"));
-
-  const statusText = h("span", { class: "orc-status-text" }, "parado");
-  const statusPill = h("span", {
-    class: "orc-pill is-idle",
-    role: "status",
-    "aria-live": "polite",
-  }, h("i", { class: "orc-dot", "aria-hidden": "true" }), statusText);
-
-  const bar = h("div", { class: "orc-bar" },
-    statusPill,
-    cwdInput,
-    h("span", { class: "orc-spacer", "aria-hidden": "true" }),
-    restartBtn,
-    clearBtn);
+  const overlayText = h("p", { class: "orc-overlay-text" }, "Clique para ativar");
+  const overlay = h("div", {
+    class: "orc-overlay",
+    role: "button",
+    tabindex: "0",
+    "aria-label": "Clique para ativar o terminal",
+  }, overlayText);
 
   const xtermMount = h("div", { class: "orc-xterm-mount" });
   const xtermHost = h("div", { class: "orc-xterm-host" }, xtermMount);
-  const overlayMsg = h("p", { class: "orc-overlay-text", hidden: true }, "");
-  const openBtn = h("button", {
-    class: "orc-open",
-    type: "button",
-    disabled: true,
-  }, "Abrir terminal");
-  const overlay = h("div", { class: "orc-overlay" }, overlayMsg, openBtn);
-  const xtermBox = h("div", { class: "orc-xterm" }, xtermHost, overlay);
-  const root = h("div", { class: "cv-ext-terminal orc-term" }, bar, xtermBox);
+  const xtermBox = h("div", { class: "orc-xterm" }, xtermHost, overlay, statusDot);
+  const root = h("div", { class: "cv-ext-terminal orc-term" }, xtermBox);
 
   // -- status --------------------------------------------------------------
+
+  function setDot(kind, label) {
+    statusDot.className = `orc-status is-${kind}`;
+    statusDot.title = label;
+    statusDot.setAttribute("aria-label", label);
+  }
 
   function setStatusIdle() {
     running = false;
     exitCode = null;
-    statusPill.classList.remove("is-running", "is-exited", "is-failed");
-    statusPill.classList.add("is-idle");
-    statusText.textContent = "parado";
-    statusPill.title = "Terminal parado";
+    setDot("idle", "Terminal parado");
   }
 
   function setStatusRunning() {
     running = true;
     exitCode = null;
-    statusPill.classList.remove("is-idle", "is-exited", "is-failed");
-    statusPill.classList.add("is-running");
-    statusText.textContent = "rodando";
-    statusPill.title = "Shell em execucao";
+    setDot("running", "Shell em execucao");
   }
 
   function setStatusExited(code) {
     running = false;
     exitCode = code == null ? null : Number(code);
     const failed = Number.isFinite(exitCode) && exitCode !== 0;
-    statusPill.classList.remove("is-idle", "is-running");
-    statusPill.classList.toggle("is-failed", failed);
-    statusPill.classList.toggle("is-exited", !failed);
-    statusText.textContent = exitCode == null ? "encerrado" : `encerrado ${exitCode}`;
-    statusPill.title = exitCode == null ? "Sessao encerrada" : `Sessao encerrada (codigo ${exitCode})`;
+    if (failed) setDot("failed", `Sessao encerrada com erro (codigo ${exitCode})`);
+    else if (exitCode == null) setDot("exited", "Sessao encerrada");
+    else setDot("exited", `Sessao encerrada (codigo ${exitCode})`);
   }
 
   function applySession(session) {
@@ -293,44 +273,39 @@ function build(element, api) {
     else setStatusExited(session.exit_code);
   }
 
-  function updateButtons() {
-    const hasSession = !!sessionId;
-    restartBtn.disabled = busy || !ready;
-    clearBtn.disabled = !term;
-    openBtn.disabled = busy || !ready;
-    cwdInput.disabled = busy || hasSession;
-    cwdInput.hidden = hasSession;
-  }
-
   function toastOnce(message) {
     if (!message || message === lastToast) return;
     lastToast = message;
     api.toast(message);
   }
 
-  function showOverlay(message) {
-    overlayMsg.textContent = message || "";
-    overlayMsg.hidden = !message;
+  function showOverlay(message = "Clique para ativar", interactive = true) {
+    overlayText.textContent = message;
     overlay.hidden = false;
-    cwdInput.hidden = false;
-    cwdInput.disabled = busy;
+    overlay.classList.toggle("is-static", !interactive);
+    if (interactive) {
+      overlay.setAttribute("role", "button");
+      overlay.setAttribute("tabindex", "0");
+      overlay.setAttribute("aria-label", message);
+    } else {
+      overlay.removeAttribute("role");
+      overlay.removeAttribute("tabindex");
+      overlay.removeAttribute("aria-label");
+    }
   }
 
   function hideOverlay() {
     overlay.hidden = true;
-    overlayMsg.hidden = true;
-    cwdInput.hidden = true;
-    cwdInput.disabled = true;
   }
 
   // -- xterm ---------------------------------------------------------------
 
-  function termCols() {
-    return clampInt(term && term.cols, 2, 80);
+  function termCols(view = term) {
+    return clampInt(view && view.cols, 2, 80);
   }
 
-  function termRows() {
-    return clampInt(term && term.rows, 1, 24);
+  function termRows(view = term) {
+    return clampInt(view && view.rows, 1, 24);
   }
 
   function scheduleFit() {
@@ -368,14 +343,14 @@ function build(element, api) {
     const rows = termRows();
     if (lastSent && lastSent.cols === cols && lastSent.rows === rows) return;
     clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(sendResize, FIT_DEBOUNCE);
+    resizeTimer = setTimeout(() => {
+      resizeTimer = 0;
+      sendResizeDims(termCols(), termRows());
+    }, FIT_DEBOUNCE);
   }
 
-  async function sendResize() {
-    resizeTimer = 0;
-    if (!alive || !term || !sessionId || !running) return;
-    const cols = termCols();
-    const rows = termRows();
+  async function sendResizeDims(cols, rows) {
+    if (!alive || !sessionId || !running) return;
     if (lastSent && lastSent.cols === cols && lastSent.rows === rows) return;
     const sid = sessionId;
     lastSent = { cols, rows };
@@ -396,10 +371,10 @@ function build(element, api) {
     }
   }
 
-  function echoPipe(data) {
+  function echoPipe(data, target = term) {
     // O modo pipe (Windows sem PTY) nao ecoa; o eco local mantem a digitacao
     // visivel. Sequencias de controle/escape nao sao impressas.
-    if (!data || data.includes("\x1b")) return;
+    if (!data || !target || data.includes("\x1b")) return;
     let out = "";
     for (const ch of data) {
       if (ch === "\r" || ch === "\n") out += "\r\n";
@@ -408,12 +383,12 @@ function build(element, api) {
       else if (ch === "\x04") out += "^D\r\n";
       else if (ch >= " " && ch !== "\x7f") out += ch;
     }
-    if (out) term.write(out);
+    if (out) target.write(out);
   }
 
-  function sendInput(data) {
+  function sendInput(data, target = term) {
     if (!alive || !sessionId || !running || !data) return;
-    if (mode === "pipe") echoPipe(data);
+    if (mode === "pipe") echoPipe(data, target);
     const sid = sessionId;
     request(`${API}/input`, { method: "POST", body: { id: sid, data } })
       .catch((err) => {
@@ -424,8 +399,7 @@ function build(element, api) {
   }
 
   function wireTerminal() {
-    term.onData(sendInput);
-
+    term.onData((data) => sendInput(data, term));
     if (typeof ResizeObserver === "function") {
       resizeObserver = new ResizeObserver(() => scheduleFit());
       resizeObserver.observe(xtermBox);
@@ -519,6 +493,8 @@ function build(element, api) {
 
   function loseSession(sid) {
     if (sid != null && sid !== sessionId) return;
+    closeMenu();
+    closeExpanded();
     clearPoll();
     sessionId = null;
     cursor = 0;
@@ -528,22 +504,21 @@ function build(element, api) {
     setStatusIdle();
     if (!alive) return;
     api.update({ session: null }, { rerender: false });
-    showOverlay("Sessão encerrada");
+    showOverlay("Clique para ativar", true);
     if (term) term.write("\r\n\x1b[38;5;245m[sessão encerrada]\x1b[0m\r\n");
     toastOnce("Sessão encerrada (o servidor pode ter reiniciado).");
-    updateButtons();
   }
 
   // -- acoes ---------------------------------------------------------------
 
   async function beginSession() {
     if (!term) throw new Error("O terminal ainda nao carregou.");
-    const cwd = cwdInput.value.trim();
     const cols = termCols();
     const rows = termRows();
     const data = await request(`${API}/start`, {
       method: "POST",
-      body: { cwd, cols, rows },
+      // cwd vazio = home. O campo antigo nao existe mais na interface.
+      body: { cwd: "", cols, rows },
     });
     if (!alive || !term) {
       // O bloco foi destruido durante o start: a sessao recem-criada nao tem
@@ -575,7 +550,6 @@ function build(element, api) {
     hideOverlay();
     applySession(session);
     api.update({ session: sessionId }, { rerender: false });
-    updateButtons();
     schedulePoll(0);
     term.focus();
   }
@@ -597,29 +571,55 @@ function build(element, api) {
   }
 
   async function start() {
-    if (busy || !ready || !alive) return;
+    if (busy || !ready || !alive || running) return;
     busy = true;
-    updateButtons();
+    showOverlay("Ativando…", false);
     try {
       await beginSession();
     } catch (err) {
       if (alive) {
         toastOnce(errorText(err));
-        if (!sessionId) {
+        if (!running) {
           setStatusIdle();
-          showOverlay("");
+          showOverlay("Clique para ativar", true);
         }
       }
     } finally {
       busy = false;
-      if (alive) updateButtons();
+    }
+  }
+
+  async function deactivate() {
+    if (busy || !alive || !sessionId) return;
+    closeExpanded();
+    closeMenu();
+    busy = true;
+    const sid = sessionId;
+    try {
+      await request(`${API}/stop`, { method: "POST", body: { id: sid } });
+      if (!alive || sid !== sessionId) return;
+      clearPoll();
+      sessionId = null;
+      cursor = 0;
+      mode = "pty";
+      exitCode = null;
+      lastSent = null;
+      setStatusIdle();
+      api.update({ session: null }, { rerender: false });
+      showOverlay("Clique para ativar", true);
+    } catch (err) {
+      if (!alive || sid !== sessionId) return;
+      if (err && err.status === 404) loseSession(sid);
+      else toastOnce(errorText(err));
+    } finally {
+      busy = false;
     }
   }
 
   async function restart() {
     if (busy || !ready || !alive) return;
+    closeExpanded();
     busy = true;
-    updateButtons();
     try {
       await stopSessionQuiet();
       if (!alive) return;
@@ -628,38 +628,421 @@ function build(element, api) {
       if (alive) toastOnce(errorText(err));
     } finally {
       busy = false;
-      if (alive) updateButtons();
     }
   }
 
   function clearScreen() {
-    if (!term) return;
-    term.clear();
-    term.focus();
+    if (term) {
+      term.clear();
+      term.focus();
+    }
+    if (expanded && expanded.term) expanded.term.clear();
+  }
+
+  function selectionText() {
+    const candidates = expanded && expanded.term ? [expanded.term, term] : [term];
+    for (const candidate of candidates) {
+      if (!candidate || typeof candidate.getSelection !== "function") continue;
+      try {
+        const text = candidate.getSelection();
+        if (text) return text;
+      } catch {
+        /* terminal pode estar em transicao */
+      }
+    }
+    return "";
+  }
+
+  async function copySelection() {
+    const text = selectionText();
+    if (!text) return;
+    const ok = await copyText(text);
+    if (alive && !ok) toastOnce("Não foi possível copiar.");
+  }
+
+  async function pasteClipboard() {
+    if (!alive || !sessionId || !running) return;
+    try {
+      if (!navigator.clipboard || typeof navigator.clipboard.readText !== "function") {
+        throw new Error("Clipboard indisponível.");
+      }
+      const text = await navigator.clipboard.readText();
+      if (!alive || !running) return;
+      if (text) sendInput(text, expanded && expanded.term ? expanded.term : term);
+      if (term) term.focus();
+    } catch (err) {
+      if (alive) toastOnce(errorText(err));
+    }
+  }
+
+  function closeBlock() {
+    closeMenu();
+    closeExpanded();
+    if (api && typeof api.remove === "function") api.remove();
+    else toastOnce("Não foi possível fechar o bloco.");
+  }
+
+  // -- menu de contexto ----------------------------------------------------
+
+  function menuItem(label, opts, onSelect) {
+    const options = opts || {};
+    return h("button", {
+      class: `orc-menu-item${options.danger ? " is-danger" : ""}`,
+      type: "button",
+      role: "menuitem",
+      disabled: !!options.disabled,
+      "aria-disabled": options.disabled ? "true" : null,
+      onclick: (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (options.disabled) return;
+        closeMenu();
+        onSelect();
+      },
+    }, label);
+  }
+
+  function menuSeparator() {
+    return h("div", { class: "orc-menu-sep", role: "separator" });
+  }
+
+  function placeMenu(x, y) {
+    if (!menuEl) return;
+    const rect = menuEl.getBoundingClientRect ? menuEl.getBoundingClientRect() : null;
+    const width = rect ? rect.width : 0;
+    const height = rect ? rect.height : 0;
+    const vw = window.innerWidth || (document.documentElement && document.documentElement.clientWidth) || 0;
+    const vh = window.innerHeight || (document.documentElement && document.documentElement.clientHeight) || 0;
+    let left = x;
+    let top = y;
+    if (vw && left + width > vw - MENU_EDGE) left = x - width;
+    if (vh && top + height > vh - MENU_EDGE) top = y - height;
+    left = Math.max(MENU_EDGE, left);
+    top = Math.max(MENU_EDGE, top);
+    menuEl.style.left = `${Math.round(left)}px`;
+    menuEl.style.top = `${Math.round(top)}px`;
+  }
+
+  function closeMenu() {
+    if (menuCleanup) {
+      menuCleanup();
+      menuCleanup = null;
+    }
+    if (menuEl) {
+      menuEl.remove();
+      menuEl = null;
+    }
+  }
+
+  function openMenu(x, y) {
+    if (!alive) return;
+    closeMenu();
+    const hasSelection = !!selectionText();
+    const canStart = ready && !busy;
+    const canStop = !!sessionId && !busy;
+    const canReload = ready && !busy && !!sessionId;
+    const canExpand = ready && !busy && !!sessionId && running;
+    const canInput = !!sessionId && running;
+
+    const items = [
+      running
+        ? menuItem("Desativar", { disabled: !canStop }, deactivate)
+        : menuItem("Ativar terminal", { disabled: !canStart }, start),
+      menuItem("Recarregar", { disabled: !canReload }, restart),
+      menuItem(expanded ? "Restaurar" : "Expandir", {
+        disabled: expanded ? false : !canExpand,
+      }, () => {
+        if (expanded) closeExpanded();
+        else openExpanded();
+      }),
+      menuItem("Limpar", { disabled: !term }, clearScreen),
+      menuItem("Copiar", { disabled: !hasSelection }, copySelection),
+      menuItem("Colar", { disabled: !canInput }, pasteClipboard),
+      menuSeparator(),
+      menuItem("Fechar", { danger: true }, closeBlock),
+    ];
+
+    const menu = h("div", {
+      class: "orc-menu",
+      role: "menu",
+      "aria-label": "Ações do terminal",
+      tabindex: "-1",
+    }, items);
+    menu.style.left = "0px";
+    menu.style.top = "0px";
+    // Teclado/ponteiro/roda do menu nao chegam aos atalhos do canvas.
+    menu.addEventListener("keydown", (e) => e.stopPropagation());
+    menu.addEventListener("pointerdown", (e) => e.stopPropagation());
+    menu.addEventListener("wheel", (e) => e.stopPropagation(), { passive: true });
+    document.body.append(menu);
+    menuEl = menu;
+    placeMenu(Number.isFinite(x) ? x : 0, Number.isFinite(y) ? y : 0);
+
+    const onPointerDown = (e) => {
+      if (!menuEl || !e || !menuEl.contains(e.target)) closeMenu();
+    };
+    const onKeyDown = (e) => {
+      if (!e || e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      closeMenu();
+    };
+    const onScroll = () => closeMenu();
+    const onResize = () => closeMenu();
+
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", onResize);
+
+    menuCleanup = () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", onResize);
+    };
+
+    try { menu.focus({ preventScroll: true }); } catch { /* foco opcional */ }
+  }
+
+  // -- expandir ------------------------------------------------------------
+
+  function closeExpanded() {
+    const view = expanded;
+    if (!view) return;
+    expanded = null;
+    if (view.pollTimer) {
+      clearTimeout(view.pollTimer);
+      view.pollTimer = 0;
+    }
+    if (view.resizeTimer) {
+      clearTimeout(view.resizeTimer);
+      view.resizeTimer = 0;
+    }
+    if (view.fitFrame) {
+      cancelFrame(view.fitFrame);
+      view.fitFrame = 0;
+    }
+    if (view.observer) {
+      try { view.observer.disconnect(); } catch { /* best effort */ }
+      view.observer = null;
+    }
+    if (view.onKey) {
+      document.removeEventListener("keydown", view.onKey, true);
+      view.onKey = null;
+    }
+    if (view.term) {
+      try { view.term.dispose(); } catch { /* best effort */ }
+      view.term = null;
+    }
+    view.fit = null;
+    if (view.root && view.root.remove) view.root.remove();
+    // O PTY estava no tamanho do painel; devolve o tamanho ao inline.
+    scheduleFit();
+  }
+
+  function scheduleExpandedFit(view) {
+    if (!alive || expanded !== view || view.fitFrame) return;
+    view.fitFrame = nextFrame(() => {
+      view.fitFrame = 0;
+      if (!alive || expanded !== view) return;
+      try {
+        if (view.fit && typeof view.fit.fit === "function") view.fit.fit();
+      } catch {
+        /* painel oculto ou com dimensao zero */
+      }
+      scheduleExpandedResize(view);
+    });
+  }
+
+  function scheduleExpandedResize(view) {
+    if (!alive || !sessionId || !running || !view || expanded !== view) return;
+    const cols = termCols(view.term);
+    const rows = termRows(view.term);
+    if (closeTo(view.term, lastSent)) return;
+    if (view.resizeTimer) clearTimeout(view.resizeTimer);
+    view.resizeTimer = setTimeout(() => {
+      view.resizeTimer = 0;
+      sendResizeDims(termCols(view.term), termRows(view.term));
+    }, FIT_DEBOUNCE);
+  }
+
+  function applyExpandedChunk(view, data) {
+    if (!alive || !view || expanded !== view || !data || typeof data !== "object") return;
+    const chunk = typeof data.data === "string" ? data.data : "";
+    if (chunk && view.term) view.term.write(chunk);
+    const next = Number(data.next);
+    if (Number.isFinite(next)) view.cursor = next;
+    const isRunning = typeof data.running === "boolean"
+      ? data.running
+      : data.status === "running";
+    if (isRunning) setStatusRunning();
+    else setStatusExited(data.exit_code);
+  }
+
+  function scheduleExpandedPoll(view, delay = 0) {
+    if (!alive || !sessionId || !view || expanded !== view) return;
+    if (view.pollTimer) clearTimeout(view.pollTimer);
+    view.pollTimer = setTimeout(() => pollExpanded(view), delay);
+  }
+
+  async function pollExpanded(view) {
+    view.pollTimer = 0;
+    if (!alive || !sessionId || expanded !== view) return;
+    const sid = sessionId;
+    try {
+      const data = await request(
+        `${API}/terminal?id=${encodeURIComponent(sid)}&after=${view.cursor}&wait=1`,
+      );
+      if (!alive || expanded !== view || sid !== sessionId) return;
+      applyExpandedChunk(view, data);
+      if (alive && expanded === view && sid === sessionId && running) {
+        scheduleExpandedPoll(view, 0);
+      }
+    } catch (err) {
+      if (!alive || expanded !== view || sid !== sessionId) return;
+      if (err && err.status === 404) loseSession(sid);
+      else {
+        toastOnce(errorText(err));
+        if (running) scheduleExpandedPoll(view, POLL_RETRY);
+      }
+    }
+  }
+
+  async function hydrateExpanded(view) {
+    if (!alive || !sessionId || expanded !== view) return;
+    const sid = sessionId;
+    try {
+      const data = await request(
+        `${API}/terminal?id=${encodeURIComponent(sid)}&after=0`,
+      );
+      if (!alive || expanded !== view || sid !== sessionId) return;
+      applyExpandedChunk(view, data);
+      if (alive && expanded === view && sid === sessionId && running) {
+        scheduleExpandedPoll(view, 0);
+      }
+    } catch (err) {
+      if (!alive || expanded !== view || sid !== sessionId) return;
+      if (err && err.status === 404) loseSession(sid);
+      else {
+        toastOnce(errorText(err));
+        scheduleExpandedPoll(view, POLL_RETRY);
+      }
+    }
+  }
+
+  function openExpanded() {
+    if (!alive || expanded || !sessionId || !running || !ready) return;
+    if (!window.Terminal) {
+      toastOnce("O terminal ainda nao carregou.");
+      return;
+    }
+
+    const mount = h("div", { class: "orc-expand-mount" });
+    const title = h("span", { class: "orc-expand-title" }, "Terminal");
+    const closeBtn = h("button", {
+      class: "orc-expand-close",
+      type: "button",
+      title: "Restaurar",
+      "aria-label": "Restaurar terminal",
+      onclick: (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        closeExpanded();
+      },
+    }, "×");
+    const head = h("div", { class: "orc-expand-head" }, title, closeBtn);
+    const panelBody = h("div", { class: "orc-expand-body" }, mount);
+    const panel = h("div", { class: "orc-expand-panel" }, head, panelBody);
+    const panelRoot = h("div", {
+      class: "orc-expand",
+      role: "dialog",
+      "aria-modal": "true",
+      "aria-label": "Terminal expandido",
+      tabindex: "-1",
+    }, panel);
+
+    panelRoot.addEventListener("click", (e) => {
+      if (e.target === panelRoot) closeExpanded();
+    });
+    panelRoot.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      openMenu(e.clientX, e.clientY);
+    });
+    // O painel cobre o canvas: teclado, ponteiro e roda pertencem ao xterm,
+    // nao aos atalhos/zoom do canvas.
+    panelRoot.addEventListener("keydown", (e) => e.stopPropagation());
+    panelRoot.addEventListener("pointerdown", (e) => e.stopPropagation());
+    panelRoot.addEventListener("wheel", (e) => e.stopPropagation(), { passive: true });
+
+    document.body.append(panelRoot);
+
+    const view = {
+      root: panelRoot,
+      term: null,
+      fit: null,
+      cursor: 0,
+      pollTimer: 0,
+      resizeTimer: 0,
+      fitFrame: 0,
+      observer: null,
+      onKey: null,
+    };
+    expanded = view;
+
+    try {
+      view.term = new window.Terminal(terminalOptions());
+      if (window.FitAddon && window.FitAddon.FitAddon) {
+        view.fit = new window.FitAddon.FitAddon();
+        if (view.term.loadAddon) view.term.loadAddon(view.fit);
+      }
+      view.term.open(mount);
+      view.term.onData((data) => sendInput(data, view.term));
+    } catch (err) {
+      closeExpanded();
+      toastOnce(errorText(err));
+      return;
+    }
+
+    if (typeof ResizeObserver === "function") {
+      view.observer = new ResizeObserver(() => scheduleExpandedFit(view));
+      view.observer.observe(mount);
+    }
+    view.onKey = (e) => {
+      if (!e || e.key !== "Escape" || menuEl) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      closeExpanded();
+    };
+    document.addEventListener("keydown", view.onKey, true);
+
+    scheduleExpandedFit(view);
+    try { view.term.focus(); } catch { /* foco opcional */ }
+    hydrateExpanded(view);
   }
 
   // -- eventos -------------------------------------------------------------
 
-  cwdInput.addEventListener("input", () => {
-    payload.cwd = cwdInput.value.slice(0, 4000);
-    api.update({ cwd: payload.cwd }, { rerender: false });
+  overlay.addEventListener("click", () => {
+    if (!ready || busy || running || !alive) return;
+    start();
   });
 
-  cwdInput.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !e.isComposing) {
-      e.preventDefault();
-      start();
-    }
+  overlay.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    if (e.isComposing) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!ready || busy || running || !alive) return;
+    start();
   });
-
-  openBtn.addEventListener("click", start);
-  restartBtn.addEventListener("click", restart);
-  clearBtn.addEventListener("click", clearScreen);
 
   // O corpo nao arrasta o canvas; o arraste continua pelo cabecalho do bloco.
   root.addEventListener("pointerdown", (e) => {
     e.stopPropagation();
     api.select();
+    // Um clique fora do menu fecha o menu; o proprio menu nao esta no root.
   });
 
   // Clicar/soltar dentro do terminal seleciona o bloco e devolve o foco ao
@@ -668,6 +1051,14 @@ function build(element, api) {
     e.stopPropagation();
     api.select();
     if (term && sessionId && e.button === 0) term.focus();
+  });
+
+  // Botao direito em qualquer ponto do bloco (inclusive sobre o xterm) abre o
+  // menu proprio. Nao limpamos a selecao: o Copiar ainda consegue le-la.
+  root.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    openMenu(e.clientX, e.clientY);
   });
 
   root.addEventListener("keydown", (e) => {
@@ -681,6 +1072,8 @@ function build(element, api) {
 
   api.onCleanup(() => {
     alive = false;
+    closeMenu();
+    closeExpanded();
     clearPoll();
     if (resizeTimer) {
       clearTimeout(resizeTimer);
@@ -707,29 +1100,15 @@ function build(element, api) {
     hideOverlay();
     setStatusRunning();
   } else {
-    showOverlay("");
+    showOverlay("Clique para ativar", true);
     setStatusIdle();
   }
-  updateButtons();
 
   ensureVendor()
     .then(() => {
       if (!alive) return;
       const TerminalCtor = window.Terminal;
-      term = new TerminalCtor({
-        cursorBlink: true,
-        cursorStyle: "bar",
-        cursorInactiveStyle: "outline",
-        fontFamily: 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace',
-        fontSize: 12.5,
-        lineHeight: 1.25,
-        letterSpacing: 0,
-        scrollback: 2000,
-        scrollOnUserInput: true,
-        allowTransparency: false,
-        convertEol: false,
-        theme: TERM_THEME,
-      });
+      term = new TerminalCtor(terminalOptions());
       if (window.FitAddon && window.FitAddon.FitAddon) {
         fitAddon = new window.FitAddon.FitAddon();
         if (term.loadAddon) term.loadAddon(fitAddon);
@@ -737,7 +1116,6 @@ function build(element, api) {
       term.open(xtermMount);
       ready = true;
       wireTerminal();
-      updateButtons();
 
       if (sessionId) {
         // Reconstrucao: replay do buffer do servidor e depois long-poll.
@@ -745,17 +1123,13 @@ function build(element, api) {
         refreshMode(sid);
         hydrate();
       } else {
-        showOverlay("");
+        showOverlay("Clique para ativar", true);
       }
     })
     .catch((err) => {
       if (!alive) return;
       ready = false;
-      overlay.hidden = false;
-      overlayMsg.textContent = "Terminal indisponível";
-      overlayMsg.hidden = false;
-      openBtn.disabled = true;
-      updateButtons();
+      showOverlay("Terminal indisponível", false);
       api.toast(errorText(err));
     });
 
