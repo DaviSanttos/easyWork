@@ -34,6 +34,14 @@ LOG_HISTORIC_BYTES = 1_000_000
 LOG_LIVE_BYTES = 256 * 1024
 LOG_LIVE_SECONDS = 1.2
 
+_OSC_RE = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
+_CSI_RE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+_CHARSET_RE = re.compile(r"\x1b[()#][0-9A-Za-z]")
+_OTHER_ESC_RE = re.compile(r"\x1b[^\n\[]")
+# Mantem o ESC (0x1b) porque ele faz parte das sequencias SGR \x1b[...m.
+_CTRL_KEEP_ESC_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1a\x1c-\x1f\x7f]")
+_STRAY_ESC_RE = re.compile(r"\x1b(?!\[)")
+
 _ANSI_RE = re.compile(
     r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)"  # OSC (termina em BEL ou ST)
     r"|\x1b\[[0-?]*[ -/]*[@-~]"           # CSI
@@ -258,6 +266,17 @@ def _strip_ansi(text: str) -> str:
     return _CTRL_RE.sub("", text)
 
 
+def _clean_log(text: str) -> str:
+    """Normaliza o log e mantem as cores SGR (\x1b[...m); remove o resto."""
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    text = _OSC_RE.sub("", text)
+    text = _CSI_RE.sub(lambda m: m.group(0) if m.group(0).endswith("m") else "", text)
+    text = _CHARSET_RE.sub("", text)
+    text = _OTHER_ESC_RE.sub("", text)
+    text = _CTRL_KEEP_ESC_RE.sub("", text)
+    return _STRAY_ESC_RE.sub("", text)
+
+
 def _decode_log(raw: bytes, content_encoding: str | None = None) -> str:
     data = raw or b""
     if data[:2] == b"\x1f\x8b" or str(content_encoding or "").lower() == "gzip":
@@ -291,7 +310,7 @@ def _collect_logs(urls: Any, live_url: Any, fetch) -> tuple[str, int, bool, bool
             except DOError:
                 live = False
 
-    content = _strip_ansi("".join(parts))
+    content = _clean_log("".join(parts))
     truncated = len(content) > LOG_CONTENT_LIMIT
     if truncated:
         content = content[-LOG_CONTENT_LIMIT:]

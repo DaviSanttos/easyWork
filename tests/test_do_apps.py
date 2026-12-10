@@ -109,6 +109,22 @@ class LogsHelpersTests(unittest.TestCase):
         )
         self.assertEqual(do_mod._strip_ansi(raw), "error\nok\ndone")
 
+    def test_clean_log_keeps_sgr_and_strips_other_escapes(self):
+        raw = (
+            "\x1b[34mblue\x1b[0m\r\n"
+            "\x1b[2Kok\x1b]0;title\x07done\x1b[?25l"
+        )
+        self.assertEqual(do_mod._clean_log(raw), "\x1b[34mblue\x1b[0m\nokdone")
+
+    def test_collect_logs_keeps_sgr_colors(self):
+        content, historic, live, truncated = do_mod._collect_logs(
+            ["https://a.digitaloceanspaces.com/1.log"], None,
+            lambda url, timeout=20, max_bytes=0: b"\x1b[31mred\x1b[0m\n")
+        self.assertEqual(content, "\x1b[31mred\x1b[0m\n")
+        self.assertEqual(historic, 1)
+        self.assertFalse(live)
+        self.assertFalse(truncated)
+
     def test_decode_log_plain_text(self):
         self.assertEqual(do_mod._decode_log("linha 1\nlinha 2".encode()), "linha 1\nlinha 2")
 
