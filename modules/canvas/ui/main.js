@@ -1891,6 +1891,7 @@ export async function mount(el, ctx) {
       toast(message) { toast(message); },
       select() { if (!state.selection.has(element.id)) selectOnly(element.id); },
       isSelected() { return state.selection.has(element.id); },
+      remove() { removeElement(element); },
       onCleanup(fn) { registerExtCleanup(element, fn); },
     };
   }
@@ -1907,7 +1908,7 @@ export async function mount(el, ctx) {
           h("p", { class: "cv-muted" }, "Extensão indisponível (ligue o módulo nas Extensões)")));
       return node;
     }
-    node.append(head(element, extLabel(def)));
+    node.append(head(element));
     const body = h("div", { class: "cv-ext-body" });
     try {
       const content = typeof def.build === "function" ? def.build(element, extApi(element)) : null;
@@ -2508,9 +2509,8 @@ export async function mount(el, ctx) {
     scheduleSave();
   }
 
-  function deleteSelection() {
-    const items = selectedElements();
-    if (!items.length) return;
+  function removeElements(items) {
+    if (!items || !items.length || !state.doc) return;
     pushHistory();
     const ids = new Set(items.map((element) => element.id));
     for (const element of items) {
@@ -2521,10 +2521,22 @@ export async function mount(el, ctx) {
     }
     runExtCleanups(ids);
     state.doc.elements = state.doc.elements.filter((element) => !ids.has(element.id));
-    state.selection = new Set();
-    state.primary = null;
+    state.selection = new Set([...state.selection].filter((id) => !ids.has(id)));
+    if (state.primary && ids.has(state.primary)) {
+      state.primary = state.selection.size ? [...state.selection][0] : null;
+    }
     renderDoc();
     scheduleSave();
+  }
+
+  function removeElement(element) {
+    if (!element || !state.doc) return;
+    if (!state.doc.elements.some((item) => item.id === element.id)) return;
+    removeElements([element]);
+  }
+
+  function deleteSelection() {
+    removeElements(selectedElements());
   }
 
   function duplicateSelection() {
