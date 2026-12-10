@@ -1,8 +1,8 @@
 {
   "id": "daily",
   "name": "Daily",
-  "version": "0.1.0",
-  "description": "Aba para escrever a daily com linhas, copiar tudo e referenciar issues pelo @ com autocomplete.",
+  "version": "0.2.0",
+  "description": "Aba para escrever a daily com linhas, copiar tudo e referenciar issues pelo @ com autocomplete, e widget Daily para montar paineis no canvas.",
   "permissions": [
     "github:read-issues"
   ],
@@ -22,6 +22,7 @@
     }
   ],
   "backend": "backend.py",
+  "global": "ui/global.js",
   "submodules": [
     {
       "id": "daily",

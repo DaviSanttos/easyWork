@@ -1,0 +1,323 @@
+/* Daily no canvas: painel compacto com as tres secoes do dia.
+ *
+ * O canvas ja desenha o cabecalho e a borda do bloco; aqui so existe o corpo.
+ * Tudo deriva das variaveis do canvas/tema (com fallback), entao claro/escuro
+ * funcionam sem regra propria. O texto usa a fonte do app (nao mono).
+ */
+
+.dw-root {
+  --dw-font: var(--cv-font, -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif);
+  --dw-text-2: var(--cv-text-2, var(--muted, #667085));
+  --dw-fill: var(--cv-fill-1, color-mix(in srgb, var(--text, #1a1d24) 5%, transparent));
+  --dw-fill-strong: var(--cv-fill-2, color-mix(in srgb, var(--text, #1a1d24) 9%, transparent));
+  --dw-hairline: var(--cv-hairline, var(--line, rgba(127, 127, 127, 0.25)));
+  --dw-accent: var(--accent, #3b5bdb);
+  --dw-danger: var(--bad, #b42318);
+
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  gap: 8px;
+  padding: 9px 12px 12px;
+  overflow: hidden;
+  color: var(--text, #1a1d24);
+  font-family: var(--dw-font);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.dw-root *,
+.dw-root *::before,
+.dw-root *::after {
+  box-sizing: border-box;
+}
+
+/* --- cabecalho ------------------------------------------------------------ */
+
+.dw-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 18px;
+}
+
+.dw-date {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text, #1a1d24);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dw-status {
+  flex: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--dw-text-2);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.dw-status:disabled {
+  opacity: 1;
+}
+
+.dw-status.is-saving {
+  color: var(--dw-text-2);
+}
+
+.dw-status.is-saved {
+  color: color-mix(in srgb, var(--ok, #067647) 78%, var(--text, #1a1d24));
+}
+
+.dw-status.is-error {
+  color: color-mix(in srgb, var(--dw-danger) 82%, var(--text, #1a1d24));
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 2px;
+}
+
+.dw-open {
+  flex: none;
+  margin-right: -4px;
+  padding: 2px 4px;
+  border-radius: 6px;
+  color: var(--dw-accent);
+  font-size: 11.5px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.dw-open:hover {
+  background: var(--dw-fill);
+  text-decoration: none;
+}
+
+.dw-open:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--dw-accent) 55%, transparent);
+  outline-offset: 1px;
+}
+
+/* --- editor --------------------------------------------------------------- */
+
+.dw-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.dw-editor {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.dw-section {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.dw-label {
+  flex: none;
+  color: var(--dw-text-2);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.015em;
+  line-height: 1.3;
+}
+
+.dw-input {
+  flex: 1 1 0;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 5px 8px;
+  overflow: auto;
+  border: 1px solid var(--dw-hairline);
+  border-radius: 8px;
+  background: var(--dw-fill);
+  color: var(--text, #1a1d24);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.45;
+  outline: none;
+  resize: none;
+  user-select: text;
+  -webkit-user-select: text;
+  scrollbar-width: thin;
+  scrollbar-color: var(--dw-hairline) transparent;
+  transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+}
+
+.dw-input::placeholder {
+  color: var(--dw-text-2);
+  opacity: 0.75;
+}
+
+.dw-input:hover {
+  border-color: color-mix(in srgb, var(--dw-hairline) 55%, var(--dw-text-2));
+}
+
+.dw-input:focus,
+.dw-input:focus-visible {
+  border-color: color-mix(in srgb, var(--dw-accent) 55%, var(--dw-hairline));
+  background: color-mix(in srgb, var(--dw-accent) 4%, var(--dw-fill));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--dw-accent) 14%, transparent);
+}
+
+.dw-input::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.dw-input::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: var(--dw-hairline);
+  background-clip: content-box;
+}
+
+/* --- carregando ----------------------------------------------------------- */
+
+.dw-loading {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.dw-skel {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.dw-skel-section {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.dw-skel-label {
+  flex: none;
+  width: 54px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--dw-fill-strong);
+}
+
+.dw-skel-box {
+  flex: 1 1 0;
+  min-height: 0;
+  border-radius: 8px;
+  background:
+    linear-gradient(90deg, var(--dw-fill) 25%, var(--dw-fill-strong) 37%, var(--dw-fill) 63%)
+    0 0 / 400% 100%;
+  animation: dw-shimmer 1.5s ease-in-out infinite;
+}
+
+.dw-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* --- erro ----------------------------------------------------------------- */
+
+.dw-state {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: 0;
+  padding: 4px 2px;
+}
+
+.dw-state-title {
+  margin: 0;
+  color: var(--text, #1a1d24);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.dw-state-detail {
+  margin: 0;
+  color: var(--dw-text-2);
+  font-size: 11.5px;
+}
+
+.dw-retry {
+  margin-top: 3px;
+  padding: 4px 10px;
+  border: 1px solid color-mix(in srgb, var(--dw-accent) 30%, var(--dw-hairline));
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--dw-accent) 12%, transparent);
+  color: var(--dw-accent);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.dw-retry:hover {
+  background: color-mix(in srgb, var(--dw-accent) 20%, transparent);
+}
+
+.dw-retry:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--dw-accent) 55%, transparent);
+  outline-offset: 1px;
+}
+
+@keyframes dw-shimmer {
+  0% { background-position: 100% 0; }
+  100% { background-position: 0 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dw-skel-box { animation: none; }
+  .dw-input { transition: none; }
+}
