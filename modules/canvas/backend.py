@@ -43,8 +43,9 @@ ELEMENT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{6,40}$")
 HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 CELL_KEY_RE = re.compile(r"^\d+,\d+$")
 
-ELEMENT_TYPES = ("note", "text", "kanban", "sheet", "frame", "draw", "shape")
+ELEMENT_TYPES = ("note", "text", "kanban", "sheet", "frame", "draw", "shape", "ext")
 DRAWN_TYPES = ("draw", "shape")
+EXT_KIND_RE = re.compile(r"^[a-z][a-z0-9-]{1,30}\Z")
 SHAPE_KINDS = ("rect", "ellipse", "diamond", "line", "arrow")
 LINE_KINDS = ("line", "arrow")
 STROKE_SIZES = ("s", "m", "l", "xl")
@@ -67,6 +68,9 @@ MAX_CARDS = 240
 MAX_COLS = 30
 MAX_ROWS = 300
 MAX_CELLS = 4_000
+MAX_EXT_KEYS = 60
+MAX_EXT_STRING = 8_000
+MAX_EXT_JSON = 20_000
 MAX_CANVASES = 200
 PREVIEW_CHARS = 120
 MAX_DOC_BYTES = 1_572_864  # 1.5 MiB
@@ -197,7 +201,15 @@ def _copy_doc(doc: dict[str, Any]) -> dict[str, Any]:
             continue
         element["id"] = _fresh_id(used)
         data = element.get("data")
-        if element.get("type") != "kanban" or not isinstance(data, dict):
+        if not isinstance(data, dict):
+            continue
+        if element.get("type") == "ext":
+            # Uma copia nunca deve compartilhar a sessao viva da extensao.
+            payload = data.get("payload")
+            if isinstance(payload, dict) and "session" in payload:
+                payload["session"] = None
+            continue
+        if element.get("type") != "kanban":
             continue
         columns = data.get("columns")
         if not isinstance(columns, list):
@@ -404,6 +416,43 @@ def register(ctx):
             cells[f"{row},{col}"] = value
         return {"cols": cols, "rows": rows, "header": header, "cells": cells}
 
+    def clean_ext(data: dict[str, Any]) -> dict[str, Any]:
+        kind = data.get("kind", _MISSING)
+        if not isinstance(kind, str) or not EXT_KIND_RE.match(kind):
+            bad("Tipo de extensão inválido (use letras minúsculas, números e hífen).")
+
+        raw_payload = data.get("payload", _MISSING)
+        if raw_payload is _MISSING:
+            raw_payload = {}
+        if not isinstance(raw_payload, dict):
+            bad("Payload da extensão inválido: precisa ser um objeto.")
+        if len(raw_payload) > MAX_EXT_KEYS:
+            bad(f"O payload da extensão pode ter no máximo {MAX_EXT_KEYS} chaves.")
+
+        payload: dict[str, Any] = {}
+        for key, value in raw_payload.items():
+            if not isinstance(key, str):
+                bad("Chave do payload da extensão inválida.")
+            if isinstance(value, bool) or value is None:
+                payload[key] = value
+            elif isinstance(value, str):
+                if len(value) > MAX_EXT_STRING:
+                    bad(f"Cada texto do payload pode ter no máximo {MAX_EXT_STRING} caracteres.")
+                payload[key] = value
+            elif isinstance(value, (int, float)):
+                if isinstance(value, float) and not math.isfinite(value):
+                    bad("O payload da extensão não aceita NaN nem infinito.")
+                payload[key] = value
+            else:
+                bad(f"Valor inválido em \"{key}\": use texto, número, booleano ou nulo.")
+
+        encoded = json.dumps(
+            payload, ensure_ascii=False, separators=(",", ":")
+        ).encode("utf-8")
+        if len(encoded) > MAX_EXT_JSON:
+            bad(f"O payload da extensão pode ter no máximo {MAX_EXT_JSON} bytes em JSON.")
+        return {"kind": kind, "payload": payload}
+
     def clean_element(raw: Any) -> dict[str, Any]:
         if not isinstance(raw, dict):
             bad("Elemento invalido.")
@@ -415,6 +464,14 @@ def register(ctx):
             data = {}
         if not isinstance(data, dict):
             bad("Dados do elemento invalidos.")
+
+        # kind/payload fazem parte do contrato de blocos de extensao. O shape ja
+        # usa data.kind para o desenho, entao so o payload e exclusivo do ext.
+        if element_type != "ext":
+            if "payload" in data:
+                bad("payload é exclusivo de elementos de extensão.")
+            if "kind" in data and element_type != "shape":
+                bad("kind é exclusivo de elementos de extensão.")
 
         color = raw.get("color", _MISSING)
         if color is _MISSING:
@@ -436,6 +493,8 @@ def register(ctx):
             clean_data = clean_draw(data)
         elif element_type == "shape":
             clean_data = clean_shape(data)
+        elif element_type == "ext":
+            clean_data = clean_ext(data)
         else:
             clean_data = clean_frame(data)
 
@@ -444,13 +503,15 @@ def register(ctx):
             w_range, h_range = (1, DRAWN_SIZE_MAX), (1, DRAWN_SIZE_MAX)
         else:
             w_range, h_range = (120, 4000), (80, 4000)
+        default_w = 420 if element_type == "ext" else 320
+        default_h = 320 if element_type == "ext" else 200
         return {
             "id": clean_element_id(raw.get("id"), "id do elemento"),
             "type": element_type,
             "x": num(raw.get("x", _MISSING), "x do elemento", -COORD_LIMIT, COORD_LIMIT, 0),
             "y": num(raw.get("y", _MISSING), "y do elemento", -COORD_LIMIT, COORD_LIMIT, 0),
-            "w": num(raw.get("w", _MISSING), "largura do elemento", *w_range, 320),
-            "h": num(raw.get("h", _MISSING), "altura do elemento", *h_range, 200),
+            "w": num(raw.get("w", _MISSING), "largura do elemento", *w_range, default_w),
+            "h": num(raw.get("h", _MISSING), "altura do elemento", *h_range, default_h),
             "z": integer(raw.get("z", _MISSING), "z do elemento", 0, Z_MAX, 0),
             "color": color,
             "title": text(raw.get("title", _MISSING), "titulo do elemento", 120),

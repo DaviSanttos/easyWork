@@ -448,6 +448,131 @@ class CanvasTests(Base):
         st, raw = self.put_doc(canvas_id, doc(note_element()))
         self.assertEqual(st, 200, raw)
 
+    def test_ext_elements_validate_and_roundtrip(self):
+        canvas = self.create("Extensões")
+        canvas_id = canvas["id"]
+
+        def ext(**overrides):
+            element = {
+                "id": "ext_0001", "type": "ext", "x": 10, "y": 20,
+                "w": 420, "h": 320, "z": 2, "color": "#3CCF91",
+                "title": "Terminal", "locked": False,
+                "data": {"kind": "terminal", "payload": {
+                    "cwd": "/tmp", "command": "ls -la", "session": None,
+                    "retries": 3, "enabled": True, "ratio": 0.5,
+                }},
+            }
+            element.update(overrides)
+            return element
+
+        def doc(*elements):
+            return {"version": 1, "elements": list(elements)}
+
+        st, raw = self.put_doc(canvas_id, doc(ext()))
+        self.assertEqual(st, 200, raw)
+        saved = json.loads(raw)
+        element = saved["doc"]["elements"][0]
+        self.assertEqual(element["type"], "ext")
+        self.assertEqual(element["color"], "#3ccf91")
+        self.assertEqual(element["w"], 420)
+        self.assertEqual(element["h"], 320)
+        self.assertEqual(element["data"]["kind"], "terminal")
+        self.assertEqual(element["data"]["payload"], {
+            "cwd": "/tmp", "command": "ls -la", "session": None,
+            "retries": 3, "enabled": True, "ratio": 0.5,
+        })
+
+        st, raw = self.get_doc(canvas_id)
+        self.assertEqual(st, 200, raw)
+        self.assertEqual(json.loads(raw), saved)
+
+        # payload ausente vira {}; tamanho padrao do bloco de extensao
+        st, raw = self.put_doc(canvas_id, doc({
+            "id": "ext_0002", "type": "ext",
+            "data": {"kind": "terminal"},
+        }))
+        self.assertEqual(st, 200, raw)
+        minimal = json.loads(raw)["doc"]["elements"][0]
+        self.assertEqual(minimal["data"], {"kind": "terminal", "payload": {}})
+        self.assertEqual((minimal["w"], minimal["h"]), (420, 320))
+
+        # texto no limite exato ainda passa
+        st, raw = self.put_doc(canvas_id, doc(ext(data={
+            "kind": "terminal", "payload": {"big": "x" * 8_000},
+        })))
+        self.assertEqual(st, 200, raw)
+
+        bad_kinds = [
+            {"payload": {}},                       # ausente
+            {"kind": None, "payload": {}},          # nao texto
+            {"kind": 7, "payload": {}},
+            {"kind": "T", "payload": {}},           # maiuscula
+            {"kind": "t", "payload": {}},           # curto
+            {"kind": "1terminal", "payload": {}},   # comeca com numero
+            {"kind": "terminal_1", "payload": {}},  # sublinhado
+            {"kind": "terminal\n", "payload": {}},  # quebra de linha
+            {"kind": "a" * 32, "payload": {}},      # longo
+        ]
+        for data in bad_kinds:
+            with self.subTest(kind=data):
+                st, raw = self.put_doc(canvas_id, doc(ext(data=data)))
+                self.assertEqual(st, 400, raw)
+                self.assertEqual(json.loads(raw)["error"]["code"], "invalid")
+
+        bad_payloads = [
+            ({"kind": "terminal", "payload": []}, "lista"),
+            ({"kind": "terminal", "payload": "x"}, "texto"),
+            ({"kind": "terminal", "payload": 3}, "numero"),
+            ({"kind": "terminal", "payload": None}, "nulo"),
+            ({"kind": "terminal", "payload": {"a": {"b": 1}}}, "dict aninhado"),
+            ({"kind": "terminal", "payload": {"a": [1, 2]}}, "lista aninhada"),
+            ({"kind": "terminal", "payload": {"a": "x" * 8_001}}, "texto grande"),
+            ({"kind": "terminal", "payload": {"a": float("nan")}}, "nan"),
+            ({"kind": "terminal", "payload": {"a": float("inf")}}, "infinito"),
+            ({"kind": "terminal", "payload": {f"k{i}": "x" for i in range(61)}},
+             "chaves demais"),
+            ({"kind": "terminal", "payload": {f"k{i}": "x" * 400 for i in range(60)}},
+             "json grande"),
+        ]
+        for data, label in bad_payloads:
+            with self.subTest(label=label):
+                st, raw = self.put_doc(canvas_id, doc(ext(data=data)))
+                self.assertEqual(st, 400, raw)
+                self.assertEqual(json.loads(raw)["error"]["code"], "invalid")
+
+        # kind/payload sao exclusivos do ext (shape mantem o proprio kind)
+        foreign = [
+            {"id": "note_001", "type": "note", "data": {"text": "x", "kind": "terminal"}},
+            {"id": "note_002", "type": "note", "data": {"text": "x", "payload": {}}},
+            {"id": "text_001", "type": "text", "data": {"text": "x", "kind": "terminal"}},
+            {"id": "sheet_001", "type": "sheet", "data": {"cols": 2, "rows": 2, "kind": "terminal"}},
+            {"id": "frame_01", "type": "frame", "data": {"payload": {}}},
+            {"id": "draw_001", "type": "draw", "data": {"points": [[0, 0]], "payload": {}}},
+            {"id": "shape_01", "type": "shape", "data": {"kind": "rect", "payload": {}}},
+        ]
+        for element in foreign:
+            with self.subTest(element=element["id"]):
+                st, raw = self.put_doc(canvas_id, doc(element))
+                self.assertEqual(st, 400, raw)
+                self.assertEqual(json.loads(raw)["error"]["code"], "invalid")
+
+        # duplicar um canvas nao compartilha a sessao viva do bloco
+        st, raw = self.put_doc(canvas_id, doc(ext(data={
+            "kind": "terminal",
+            "payload": {"cwd": "/tmp", "session": "viva", "command": "ls"},
+        })))
+        self.assertEqual(st, 200, raw)
+        original = json.loads(raw)
+        st, raw = self.call(
+            "POST", "/api/m/canvas/duplicate", {"id": canvas_id}, self.csrf()
+        )
+        self.assertEqual(st, 200, raw)
+        duplicated = json.loads(raw)["doc"]["elements"][0]
+        self.assertNotEqual(duplicated["id"], original["doc"]["elements"][0]["id"])
+        self.assertEqual(duplicated["data"]["payload"], {
+            "cwd": "/tmp", "session": None, "command": "ls",
+        })
+
     def test_malicious_canvas_ids_never_touch_disk(self):
         for bad_id in ("../x", "abc", "A" * 16, "a" * 33,
                        "../../etc/passwd", "deadbeef/../x"):

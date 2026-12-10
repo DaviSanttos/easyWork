@@ -108,7 +108,13 @@ jobs:
       - name: Selftest (Linux)
         if: runner.os == 'Linux'
         run: |
+          set +e
           ./dist/EasyWork/EasyWork --selftest | tee selftest.txt
+          code="${PIPESTATUS[0]}"
+          if [ "$code" -ne 0 ]; then
+            cat "$HOME/.easywork/desktop.log" 2>/dev/null || true
+            exit "$code"
+          fi
           grep -q "webview: qt" selftest.txt
 
       - name: Enxugar Qt (Linux)

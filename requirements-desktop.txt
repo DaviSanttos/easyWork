@@ -2,6 +2,10 @@
 # rodar via `./easywork` no navegador).
 pywebview>=5.3
 
+# No Windows o terminal do Orquestrator usa ConPTY via pywinpty. No Linux o
+# backend usa pty da biblioteca padrao e nao instala esta dependencia.
+pywinpty>=2.0; sys_platform == "win32"
+
 # No Linux o pywebview usa QtWebEngine (QtPy + PySide6); no Windows/macOS usa
 # o webview do proprio sistema (WebView2 / WKWebView).
 pywebview[pyside6]>=5.3; sys_platform == "linux"
