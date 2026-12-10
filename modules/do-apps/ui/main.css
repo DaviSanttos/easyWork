@@ -196,3 +196,407 @@
   .do-toolbar-top { flex-direction: column; align-items: stretch; }
   .do-stats { justify-content: flex-start; }
 }
+
+/* --- logs: link nos cards e na tabela ------------------------------------- */
+
+.do-logs-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.do-logs-link:hover {
+  color: var(--text);
+  border-color: transparent;
+}
+
+.do-app-name {
+  display: inline;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.do-app-name:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.do-app-name:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.do-logs-link:focus-visible {
+  outline: 2px solid var(--accent-soft);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+/* --- drawer de logs (painel lateral estilo Issue Viewer) ------------------ */
+
+.do-logs-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: transparent;
+  pointer-events: none; /* a pagina continua clicavel atras do painel */
+}
+
+.do-log-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  z-index: 61;
+  display: flex;
+  flex-direction: column;
+  width: min(760px, 54vw);
+  min-width: 380px;
+  max-width: 92vw;
+  height: 100vh;
+  max-height: 100vh;
+  background: var(--panel);
+  border-left: 1px solid var(--line);
+  box-shadow: -12px 0 40px rgba(0, 0, 0, 0.35);
+  outline: none;
+  font-size: 13px;
+}
+
+/* Handle de redimensionamento na borda esquerda (arrastar para a esquerda cresce). */
+.do-log-resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 3;
+  width: 6px;
+  background: transparent;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.do-log-resize::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 2px;
+  background: transparent;
+  transition: background-color 120ms ease;
+}
+
+.do-log-resize:hover { background: rgba(255, 255, 255, 0.05); }
+
+.do-log-resize:focus-visible {
+  background: rgba(255, 255, 255, 0.08);
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.do-log-resize:hover::after,
+.do-log-resize:focus-visible::after { background: var(--accent); }
+
+.do-log-drawer.do-log-resizing .do-log-resize { background: rgba(255, 255, 255, 0.08); }
+.do-log-drawer.do-log-resizing .do-log-resize::after { background: var(--accent); }
+
+body.do-log-resizing {
+  cursor: col-resize;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+body.do-log-resizing * {
+  cursor: col-resize !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
+.do-log-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.do-log-head-text {
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.do-log-kicker {
+  color: var(--muted);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.do-log-title {
+  margin: 2px 0 0;
+  font-size: 16px;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.do-log-phase { flex: none; }
+
+.do-log-close {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 8px;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--muted);
+}
+
+.do-log-close:hover { color: var(--text); border-color: var(--accent); }
+
+.do-log-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.do-log-dep {
+  flex: 1 1 200px;
+  min-width: 0;
+  max-width: 360px;
+  padding: 6px 8px;
+  font-size: 12px;
+}
+
+.do-log-tabs {
+  display: inline-flex;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+}
+
+.do-log-tab {
+  margin: 0;
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.do-log-tab:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.03);
+  border-color: transparent;
+}
+
+.do-log-tab.on {
+  color: var(--text);
+  background: var(--panel);
+  border-color: var(--line);
+  box-shadow: var(--shadow);
+  font-weight: 600;
+}
+
+.do-log-btn {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.do-log-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-height: 32px;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--line);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.do-log-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.do-log-live.is-live { color: var(--ok); }
+
+.do-log-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 0 0 3px var(--ok-soft);
+  animation: do-log-pulse 1.6s ease-in-out infinite;
+}
+
+.do-log-count { font-variant-numeric: tabular-nums; }
+
+.do-log-trunc {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.do-log-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 12px;
+  background: var(--bg);
+}
+
+.do-log-pre {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 12px 14px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #07090d;
+  color: #c9d1e3;
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  tab-size: 2;
+}
+
+.do-log-pre:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.do-log-line {
+  display: block;
+  min-height: 1.55em;
+}
+
+.do-log-line.do-log-err {
+  color: #ff9a9a;
+  background: rgba(240, 106, 106, 0.08);
+}
+
+.do-log-skel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #07090d;
+}
+
+.do-log-skel span {
+  display: block;
+  height: 10px;
+  border-radius: 5px;
+  background: linear-gradient(90deg, #121722 25%, #1b2230 50%, #121722 75%);
+  background-size: 200% 100%;
+  animation: do-log-shimmer 1.4s linear infinite;
+}
+
+.do-log-skel span.w40 { width: 40%; }
+.do-log-skel span.w50 { width: 50%; }
+.do-log-skel span.w60 { width: 60%; }
+.do-log-skel span.w70 { width: 70%; }
+.do-log-skel span.w80 { width: 80%; }
+.do-log-skel span.w90 { width: 90%; }
+
+.do-log-empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.do-log-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-2);
+}
+
+.do-log-error-msg {
+  color: var(--bad);
+  font-size: 12px;
+}
+
+@keyframes do-log-pulse {
+  0%, 100% { box-shadow: 0 0 0 3px var(--ok-soft); }
+  50% { box-shadow: 0 0 0 6px rgba(60, 207, 145, 0.05); }
+}
+
+@keyframes do-log-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .do-log-live-dot, .do-log-skel span { animation: none; }
+}
+
+@media (max-width: 700px) {
+  .do-log-drawer {
+    width: 100vw;
+    min-width: 0;
+    max-width: 100vw;
+    border-left: none;
+  }
+  .do-log-resize { display: none; }
+  .do-log-dep { flex: 1 1 100%; max-width: none; }
+  .do-log-controls { gap: 6px; }
+}
