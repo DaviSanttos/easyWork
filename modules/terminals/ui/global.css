@@ -1,0 +1,348 @@
+/* Scripts: lista de fluxos do modulo Terminais no canvas.
+ *
+ * O cabecalho do bloco e a unica moldura externa; aqui ficam o titulo, o link
+ * para a pagina completa e uma lista compacta com status e acoes. Tudo usa as
+ * variaveis --cv-* do canvas, entao acompanha tema claro/escuro sem CSS extra.
+ */
+
+.cv-ext-scripts.sw-root {
+  --sw-green: #6fcf97;
+  --sw-line: var(--cv-hairline, color-mix(in srgb, currentColor 12%, transparent));
+  --sw-text-2: var(--cv-text-2, color-mix(in srgb, currentColor 72%, transparent));
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 4px 12px 12px;
+  overflow: hidden;
+  color: var(--cv-text, var(--text));
+  font-family: var(--cv-font, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif);
+  font-size: var(--cv-t-small, 12px);
+  line-height: 1.35;
+  container-type: size;
+}
+
+.cv-ext-scripts.sw-root [hidden] {
+  display: none !important;
+}
+
+/* --- cabecalho ----------------------------------------------------------- */
+
+.cv-ext-scripts .sw-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  min-height: 34px;
+  padding: 2px 2px 8px;
+}
+
+.cv-ext-scripts .sw-headline {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+}
+
+.cv-ext-scripts .sw-title {
+  font-size: var(--cv-t-title, 15px);
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  white-space: nowrap;
+}
+
+.cv-ext-scripts .sw-count {
+  color: var(--sw-text-2);
+  font-size: var(--cv-t-caption, 11px);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.cv-ext-scripts .sw-open,
+.cv-ext-scripts .sw-link {
+  color: color-mix(in srgb, var(--accent) 84%, var(--cv-text, currentColor));
+  font-size: var(--cv-t-caption, 11px);
+  font-weight: 550;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.cv-ext-scripts .sw-open {
+  margin-left: auto;
+  padding: 5px 7px;
+  border-radius: 7px;
+  transition: background-color var(--cv-fast, 140ms) ease;
+}
+
+.cv-ext-scripts .sw-open:hover {
+  background: var(--cv-fill-1, color-mix(in srgb, currentColor 6%, transparent));
+}
+
+.cv-ext-scripts .sw-open:focus-visible,
+.cv-ext-scripts .sw-link:focus-visible,
+.cv-ext-scripts .sw-btn:focus-visible {
+  outline: 2px solid var(--cv-ring, var(--accent));
+  outline-offset: 2px;
+}
+
+/* --- corpo / estados ----------------------------------------------------- */
+
+.cv-ext-scripts .sw-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  gap: 6px;
+}
+
+.cv-ext-scripts .sw-note {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 0;
+  padding: 18px 14px;
+  border-radius: var(--cv-r-plate, 14px);
+  background: var(--cv-fill-1, color-mix(in srgb, currentColor 5%, transparent));
+  box-shadow: inset 0 0 0 1px var(--sw-line);
+  color: var(--sw-text-2);
+  text-align: center;
+}
+
+.cv-ext-scripts .sw-note p {
+  margin: 0;
+  color: var(--cv-text, var(--text));
+  font-size: var(--cv-t-body, 13px);
+  font-weight: 550;
+}
+
+.cv-ext-scripts .sw-empty {
+  justify-content: center;
+}
+
+.cv-ext-scripts .sw-error {
+  color: var(--sw-text-2);
+}
+
+.cv-ext-scripts .sw-error-text {
+  max-width: 90%;
+  margin: 0;
+  color: var(--cv-danger, var(--bad));
+  font-size: var(--cv-t-small, 12px);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.cv-ext-scripts .sw-stale {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--bad) 12%, transparent);
+  color: var(--sw-text-2);
+  font-size: var(--cv-t-caption, 11px);
+}
+
+.cv-ext-scripts .sw-stale-retry {
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+/* --- lista --------------------------------------------------------------- */
+
+.cv-ext-scripts .sw-list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 3px;
+  min-height: 0;
+  padding: 2px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.cv-ext-scripts .sw-row {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 9px 8px 11px;
+  border-radius: 10px;
+  background: var(--cv-fill-1, color-mix(in srgb, currentColor 5%, transparent));
+  box-shadow: inset 0 0 0 1px transparent;
+  transition: background-color var(--cv-fast, 140ms) ease, box-shadow var(--cv-fast, 140ms) ease;
+}
+
+.cv-ext-scripts .sw-row:hover {
+  background: var(--cv-fill-2, color-mix(in srgb, currentColor 8%, transparent));
+}
+
+.cv-ext-scripts .sw-row.is-running {
+  background: color-mix(in srgb, var(--sw-green) 9%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sw-green) 24%, transparent);
+}
+
+.cv-ext-scripts .sw-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cv-ext-scripts .sw-name {
+  overflow: hidden;
+  color: var(--cv-text, var(--text));
+  font-size: var(--cv-t-body, 13px);
+  font-weight: 560;
+  letter-spacing: -0.005em;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cv-ext-scripts .sw-name:hover {
+  color: color-mix(in srgb, var(--accent) 80%, var(--cv-text, currentColor));
+}
+
+.cv-ext-scripts .sw-meta {
+  overflow: hidden;
+  color: var(--sw-text-2);
+  font-size: var(--cv-t-caption, 11px);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* --- status e acoes ------------------------------------------------------ */
+
+.cv-ext-scripts .sw-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+}
+
+.cv-ext-scripts .sw-pill {
+  flex: 0 0 auto;
+  height: auto;
+  padding: 3px 7px;
+  border: 0;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1.2;
+  text-transform: lowercase;
+}
+
+.cv-ext-scripts .sw-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: 27px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--cv-fill-2, color-mix(in srgb, currentColor 9%, transparent));
+  color: var(--cv-text, var(--text));
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 560;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--cv-fast, 140ms) ease, color var(--cv-fast, 140ms) ease,
+    opacity var(--cv-fast, 140ms) ease;
+}
+
+.cv-ext-scripts .sw-btn:hover:not(:disabled) {
+  background: var(--cv-fill-3, color-mix(in srgb, currentColor 14%, transparent));
+}
+
+.cv-ext-scripts .sw-btn:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+.cv-ext-scripts .sw-run {
+  background: color-mix(in srgb, var(--sw-green) 17%, transparent);
+  color: color-mix(in srgb, var(--sw-green) 78%, var(--text));
+}
+
+.cv-ext-scripts .sw-run:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--sw-green) 26%, transparent);
+}
+
+.cv-ext-scripts .sw-stop {
+  background: color-mix(in srgb, var(--bad) 13%, transparent);
+  color: var(--cv-danger, var(--bad));
+}
+
+.cv-ext-scripts .sw-stop:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--bad) 22%, transparent);
+}
+
+.cv-ext-scripts .sw-retry {
+  height: 28px;
+  padding: 0 11px;
+}
+
+/* --- blocos estreitos ---------------------------------------------------- */
+
+@container (max-width: 390px) {
+  .cv-ext-scripts .sw-head,
+  .cv-ext-scripts .sw-list {
+    margin-right: -3px;
+    margin-left: -3px;
+  }
+
+  .cv-ext-scripts .sw-row {
+    flex-wrap: wrap;
+    row-gap: 6px;
+    padding: 8px 9px;
+  }
+
+  .cv-ext-scripts .sw-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .cv-ext-scripts .sw-count {
+    display: none;
+  }
+}
+
+@container (max-height: 260px) {
+  .cv-ext-scripts .sw-head {
+    min-height: 28px;
+    padding-bottom: 5px;
+  }
+
+  .cv-ext-scripts .sw-row {
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cv-ext-scripts .sw-row,
+  .cv-ext-scripts .sw-btn,
+  .cv-ext-scripts .sw-open {
+    transition: none;
+  }
+}

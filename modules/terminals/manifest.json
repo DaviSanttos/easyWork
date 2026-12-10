@@ -1,23 +1,24 @@
 {
   "id": "terminals",
-  "name": "Terminais",
-  "version": "0.3.0",
-  "description": "Monte fluxos de comandos em sequencia, rode varios ao mesmo tempo e acompanhe os logs de todos.",
+  "name": "Scripts",
+  "version": "0.4.0",
+  "description": "Scripts/fluxos de comandos em sequencia: rode varios ao mesmo tempo, acompanhe os logs e controle tudo pelo canvas.",
   "permissions": [
     "terminal:run"
   ],
   "backend": "backend.py",
+  "global": "ui/global.js",
   "submodules": [
     {
       "id": "terminals",
-      "name": "Terminais",
+      "name": "Scripts",
       "defaultOn": false,
       "permissions": [
         "terminal:run"
       ],
       "nav": {
-        "label": "Terminais",
-        "path": "/terminals",
+        "label": "Scripts",
+        "path": "/scripts",
         "group": "Ferramentas"
       }
     }

@@ -169,6 +169,11 @@ async function route() {
   await loadGlobals();
   renderSide();
   const path = location.pathname;
+  if (path === "/terminals") {
+    // Rota legada: a aba Terminais virou Scripts. Substitui sem criar entrada.
+    history.replaceState({}, "", "/scripts");
+    return route();
+  }
   window.dispatchEvent(new CustomEvent("easywork:route", { detail: { path } }));
   try {
     if (path === "/" ) {

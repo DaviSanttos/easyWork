@@ -80,7 +80,7 @@ Extensoes de recurso ligadas ao board:
 | `pegasus-cursor` | cursor do site inteiro com cor e Rainbow Mode |
 | `enchance-animations` | movimento sutil em modais, drawer, botoes e entradas ocasionais (respeita reduced motion) |
 | `my-grid` | edicao da ordem da navbar esquerda com arrastar-e-soltar e salvar |
-| `terminals` | monta fluxos de comandos em sequencia, roda varios ao mesmo tempo e acompanha os logs lado a lado |
+| `terminals` | **Scripts**: monta fluxos de comandos em sequencia, roda varios ao mesmo tempo, acompanha os logs lado a lado e lista os fluxos no canvas |
 | `orquestrator` | terminal interativo no canvas: shell completo com prompt, `cd`, variaveis de ambiente e programas |
 
 Cada recurso do `perfectview` e um submodulo independente na aba **Extensoes**.

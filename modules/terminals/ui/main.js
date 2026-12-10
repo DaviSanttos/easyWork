@@ -1,4 +1,4 @@
-// Terminais: fluxos de script (estilo n8n) com execucao/parada e logs ao vivo.
+// Scripts: fluxos de script (estilo n8n) com execucao/parada e logs ao vivo.
 //
 // O estado dos paineis de log (abertos + cursores) vive no modulo, fora do
 // mount(), para sobreviver a navegacao SPA: ao sair de /terminals os polls
@@ -1536,7 +1536,7 @@ export async function mount(el, ctx) {
       h("header", { class: "page-head" },
         h("div", { class: "crumb" }, "EasyWork / Ferramentas"),
         h("div", { class: "row" },
-          h("h1", null, "Terminais"),
+          h("h1", null, "Scripts"),
           h("span", { class: "spacer" }),
           h("button", { type: "button", class: "primary", onclick: () => openForm() }, "Novo fluxo")),
         h("div", { class: "muted" }, "Monte fluxos de passos, execute e acompanhe vários logs ao mesmo tempo.")),
