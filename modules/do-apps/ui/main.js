@@ -185,7 +185,7 @@ function wireFavDrag(grid, saveFavorites) {
 
   grid.addEventListener("dragstart", (e) => {
     const card = e.target.closest?.(".do-fav-card");
-    if (!card || e.target.closest?.(".star, .do-logs-link")) {
+    if (!card || e.target.closest?.(".star, .do-logs-link, .do-app-name")) {
       e.preventDefault();
       return;
     }
@@ -995,7 +995,16 @@ export async function mount(el, ctx) {
           onclick: (e) => toggleFavorite(app.id, e.currentTarget),
         }, "★"),
         h("div", { class: "do-fav-title" },
-          h("div", { class: "name" }, app.name),
+          h("button", {
+            type: "button",
+            class: "name do-app-name",
+            title: "Ver logs do app",
+            onclick: (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              openLogs(app);
+            },
+          }, app.name),
           h("div", { class: "sub" }, `${app.region || "?"} · ${app.tier || "?"}`)),
         phasePill(app.phase)),
       h("div", { class: "do-fav-body mono" }, progressLine(cur)),
@@ -1027,7 +1036,16 @@ export async function mount(el, ctx) {
         onclick: (e) => toggleFavorite(app.id, e.currentTarget),
       }, "★")),
       h("td", { class: "pr-col" },
-        h("div", { class: "name" }, app.name),
+        h("button", {
+            type: "button",
+            class: "name do-app-name",
+            title: "Ver logs do app",
+            onclick: (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              openLogs(app);
+            },
+          }, app.name),
         h("div", { class: "sub" }, `${app.region || "?"} · ${app.tier || "?"}`),
         h("div", { class: "links" },
           h("button", {
