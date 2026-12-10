@@ -76,7 +76,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             label: linux-x64
             archive: EasyWork-linux-x64.zip
           - os: windows-latest

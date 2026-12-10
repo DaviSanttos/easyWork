@@ -1,0 +1,338 @@
+/* DO Apps: widget de favoritos no canvas.
+ *
+ * Mesma linguagem dos outros blocos: tipografia do canvas, hairlines, raio
+ * curto e muita informacao em pouco espaco. Todas as cores vem de var(--cv-*)
+ * com fallback para as variaveis do tema, entao claro/escuro funcionam sem
+ * duplicar regras.
+ */
+
+.cv-ext-do-apps {
+  --dap-font: var(--cv-font, -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif);
+  --dap-mono: var(--cv-mono, ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace);
+  --dap-line: var(--cv-hairline, var(--line, rgba(127, 127, 127, 0.22)));
+  --dap-fill: var(--cv-fill-1, rgba(127, 127, 127, 0.07));
+  --dap-fill-2: var(--cv-fill-2, rgba(127, 127, 127, 0.12));
+  --dap-text: var(--text, #e6edf3);
+  --dap-muted: var(--cv-text-2, var(--muted, rgba(230, 237, 243, 0.62)));
+  --dap-accent: var(--accent, #7c93ff);
+  --dap-danger: var(--cv-danger, var(--bad, #f06a6a));
+
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 2px 8px 6px;
+  overflow: hidden;
+  color: var(--dap-text);
+  font-family: var(--dap-font);
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.cv-ext-do-apps [hidden] {
+  display: none !important;
+}
+
+/* --- cabecalho compacto --------------------------------------------------- */
+
+.cv-ext-do-apps .do-apps-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 2px 6px;
+  border-bottom: 1px solid var(--dap-line);
+}
+
+.cv-ext-do-apps .do-apps-brand {
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.cv-ext-do-apps .do-apps-state {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dap-muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cv-ext-do-apps .do-apps-open {
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 7px;
+  color: var(--dap-accent);
+  font-size: 11px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.cv-ext-do-apps .do-apps-open:hover {
+  background: var(--dap-fill);
+}
+
+.cv-ext-do-apps .do-apps-open:focus-visible {
+  outline: 2px solid var(--cv-ring, var(--dap-accent));
+  outline-offset: 1px;
+}
+
+/* --- corpo e estados ------------------------------------------------------ */
+
+.cv-ext-do-apps .do-apps-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.cv-ext-do-apps .do-apps-statebox {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 0;
+}
+
+.cv-ext-do-apps .do-apps-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 4px;
+}
+
+.cv-ext-do-apps .do-apps-msg {
+  margin: 0;
+  color: var(--dap-muted);
+  font-size: 12px;
+}
+
+.cv-ext-do-apps .do-apps-error .do-apps-msg {
+  color: var(--dap-danger);
+}
+
+.cv-ext-do-apps .do-apps-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.cv-ext-do-apps .do-apps-btn {
+  appearance: none;
+  padding: 3px 10px;
+  border: 1px solid var(--dap-line);
+  border-radius: 8px;
+  background: var(--dap-fill);
+  color: inherit;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.cv-ext-do-apps .do-apps-btn:hover {
+  background: var(--dap-fill-2);
+}
+
+.cv-ext-do-apps .do-apps-btn:focus-visible {
+  outline: 2px solid var(--cv-ring, var(--dap-accent));
+  outline-offset: 1px;
+}
+
+.cv-ext-do-apps .do-apps-cta {
+  color: var(--dap-accent);
+  font-size: 11px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.cv-ext-do-apps .do-apps-cta:hover {
+  text-decoration: underline;
+}
+
+/* --- carregando ----------------------------------------------------------- */
+
+.cv-ext-do-apps .do-apps-loading {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 10px 4px;
+}
+
+.cv-ext-do-apps .do-apps-skel {
+  height: 11px;
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    var(--dap-fill) 0%,
+    var(--dap-fill-2) 50%,
+    var(--dap-fill) 100%
+  );
+  background-size: 200% 100%;
+  animation: do-apps-shimmer 1.4s ease-in-out infinite;
+}
+
+.cv-ext-do-apps .do-apps-skel:nth-child(1) {
+  width: 62%;
+}
+
+.cv-ext-do-apps .do-apps-skel:nth-child(2) {
+  width: 84%;
+}
+
+.cv-ext-do-apps .do-apps-skel:nth-child(3) {
+  width: 48%;
+}
+
+@keyframes do-apps-shimmer {
+  from { background-position: 140% 0; }
+  to { background-position: -40% 0; }
+}
+
+/* --- lista de favoritos --------------------------------------------------- */
+
+.cv-ext-do-apps .do-apps-list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 3px 0 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  list-style: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--dap-fill-2) transparent;
+}
+
+.cv-ext-do-apps .do-apps-list::-webkit-scrollbar {
+  width: 9px;
+}
+
+.cv-ext-do-apps .do-apps-list::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: var(--dap-fill-2);
+  background-clip: content-box;
+}
+
+.cv-ext-do-apps .do-apps-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 5px 8px;
+  border-radius: 8px;
+  transition: background-color 120ms ease;
+}
+
+.cv-ext-do-apps .do-apps-row:hover {
+  background: var(--dap-fill);
+}
+
+.cv-ext-do-apps .do-apps-row.is-building {
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--dap-accent) 72%, transparent);
+}
+
+.cv-ext-do-apps .do-apps-row.is-failed {
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--dap-danger) 68%, transparent);
+}
+
+.cv-ext-do-apps .do-apps-row-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cv-ext-do-apps .do-apps-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cv-ext-do-apps .do-apps-name:hover {
+  color: var(--dap-accent);
+}
+
+.cv-ext-do-apps .do-apps-name:focus-visible {
+  outline: 2px solid var(--cv-ring, var(--dap-accent));
+  outline-offset: 1px;
+  border-radius: 3px;
+}
+
+.cv-ext-do-apps .do-apps-row-top .pill {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  line-height: 1.65;
+  letter-spacing: 0.02em;
+  text-transform: lowercase;
+}
+
+.cv-ext-do-apps .do-apps-progress {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dap-muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cv-ext-do-apps .do-apps-foot {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  color: var(--dap-muted);
+  font-size: 10.5px;
+}
+
+.cv-ext-do-apps .do-apps-commit {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--dap-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cv-ext-do-apps .do-apps-when {
+  flex: none;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+/* Em blocos baixos a lista rola e o cabecalho continua fixo. */
+
+@media (prefers-reduced-motion: reduce) {
+  .cv-ext-do-apps .do-apps-skel {
+    animation: none;
+  }
+
+  .cv-ext-do-apps .do-apps-row,
+  .cv-ext-do-apps .do-apps-btn,
+  .cv-ext-do-apps .do-apps-open {
+    transition: none;
+  }
+}

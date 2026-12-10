@@ -101,7 +101,10 @@ class ExtensionAssetTests(Base):
             self.assertTrue(mods[mid]["submodules"][0]["nav"], mid)
         self.assertIn("terminals", mods)
         self.assertFalse(mods["terminals"]["enabled"])
-        self.assertTrue(mods["terminals"]["submodules"][0]["nav"])
+        terminal_nav = mods["terminals"]["submodules"][0]["nav"]
+        self.assertTrue(terminal_nav)
+        self.assertEqual(terminal_nav["label"], "Scripts")
+        self.assertEqual(terminal_nav["path"], "/scripts")
         # Extensoes de recurso nao criam item no menu lateral.
         self.assertEqual({n["path"] for n in self.view()["nav"]}, {"/board", "/reviews", "/my-prs", "/daily", "/do-apps"})
 
@@ -137,8 +140,10 @@ class ExtensionAssetTests(Base):
             ("/modules/enchance-animations/ui/animations.css", "prefers-reduced-motion"),
             ("/modules/my-grid/ui/global.js", "MyGrid"),
             ("/modules/my-grid/ui/main.css", "ew-mygrid-nav"),
-            ("/modules/terminals/ui/main.js", "Terminais"),
+            ("/modules/terminals/ui/main.js", "Scripts"),
             ("/modules/terminals/ui/main.css", None),
+            ("/modules/terminals/ui/global.js", "__easyworkCanvasExt[\"scripts\"]"),
+            ("/modules/terminals/ui/global.css", ".cv-ext-scripts"),
         ):
             status, ctype, body = self.get(path)
             self.assertEqual(status, 200, path)
@@ -174,6 +179,13 @@ class ExtensionAssetTests(Base):
         self.assertNotIn("/web/cursor.js", index)
         theme = (ROOT / "web" / "theme.css").read_text()
         self.assertNotIn("--ew-cursor", theme)
+
+    def test_legacy_terminals_route_redirects_to_scripts(self):
+        core = (ROOT / "web" / "core.js").read_text()
+        self.assertIn('path === "/terminals"', core)
+        self.assertIn('history.replaceState({}, "", "/scripts")', core)
+        mods = {m["id"]: m for m in self.view()["modules"]}
+        self.assertEqual(mods["terminals"]["submodules"][0]["nav"]["path"], "/scripts")
 
     def test_pegasus_config_roundtrip_and_validation(self):
         status, _, raw = self.get("/api/modules/pegasus-cursor/config")
@@ -214,7 +226,7 @@ class ExtensionAssetTests(Base):
         self.assertIsNone(mods["terminals"]["global"])
         self.put("/api/units/terminals.terminals", {"on": True})
         mods = {m["id"]: m for m in self.view()["modules"]}
-        self.assertIsNone(mods["terminals"]["global"])
+        self.assertEqual(mods["terminals"]["global"], "/modules/terminals/ui/global.js")
 
     def test_temas_theme_state_routes(self):
         self.put("/api/units/temas.themes", {"on": True})
@@ -262,6 +274,7 @@ class ExtensionAssetTests(Base):
             ROOT / "modules" / "enchance-animations" / "ui" / "global.js",
             ROOT / "modules" / "my-grid" / "ui" / "global.js",
             ROOT / "modules" / "terminals" / "ui" / "main.js",
+            ROOT / "modules" / "terminals" / "ui" / "global.js",
         ):
             with tempfile.NamedTemporaryFile("w", suffix=".mjs", delete=False, encoding="utf-8") as tmp:
                 tmp.write(path.read_text(encoding="utf-8"))
