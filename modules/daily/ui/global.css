@@ -312,6 +312,17 @@
   outline-offset: 1px;
 }
 
+/* --- inspetor ------------------------------------------------------------- */
+
+/* O inspetor fica fora de .dw-root, entao usa o tema do canvas diretamente. */
+.dw-insp-hint {
+  margin: 0;
+  padding: 2px 10px 8px;
+  color: var(--cv-text-2, var(--muted, #667085));
+  font-size: 11px;
+  line-height: 1.35;
+}
+
 @keyframes dw-shimmer {
   0% { background-position: 100% 0; }
   100% { background-position: 0 0; }

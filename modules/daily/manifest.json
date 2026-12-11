@@ -1,7 +1,7 @@
 {
   "id": "daily",
   "name": "Daily",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Aba para escrever a daily com linhas, copiar tudo e referenciar issues pelo @ com autocomplete, e widget Daily para montar paineis no canvas.",
   "permissions": [
     "github:read-issues"

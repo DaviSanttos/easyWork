@@ -5,7 +5,7 @@
  * variaveis --cv-* do canvas, entao acompanha tema claro/escuro sem CSS extra.
  */
 
-.cv-ext-scripts.sw-root {
+.cv-ext-scripts .sw-root {
   --sw-green: #6fcf97;
   --sw-line: var(--cv-hairline, color-mix(in srgb, currentColor 12%, transparent));
   --sw-text-2: var(--cv-text-2, color-mix(in srgb, currentColor 72%, transparent));
@@ -26,7 +26,7 @@
   container-type: size;
 }
 
-.cv-ext-scripts.sw-root [hidden] {
+.cv-ext-scripts .sw-root [hidden] {
   display: none !important;
 }
 
