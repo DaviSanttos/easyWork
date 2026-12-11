@@ -1,8 +1,8 @@
 {
   "id": "pr-review",
   "name": "Revisao de PR",
-  "version": "0.2.0",
-  "description": "Fila de PRs que pedem a sua review, com acao para rodar a sua skill de review e revisar as RCs antes de qualquer coisa ir para o GitHub.",
+  "version": "0.2.1",
+  "description": "Fila de PRs que pedem a sua review, com acao para rodar a sua skill de review e revisar as RCs antes de qualquer coisa ir para o GitHub, e widget de canvas com os pedidos de review.",
   "permissions": ["github:read-prs"],
   "github_scopes": ["repo", "read:org"],
   "cli": ["claude"],
@@ -15,6 +15,7 @@
     { "key": "provider", "label": "Provedor de IA: auto | claude | ai-providers", "default": "auto" }
   ],
   "backend": "backend.py",
+  "global": "ui/global.js",
   "submodules": [
     {
       "id": "queue",

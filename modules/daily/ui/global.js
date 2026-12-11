@@ -1,15 +1,17 @@
-// Daily no canvas: um editor compacto do dia de hoje.
+// Daily no canvas: um editor compacto de um dia (hoje por padrao).
 //
 // A extensao registra o bloco "daily" em window.__easyworkCanvasExt. O canvas
-// desenha o cabecalho e a borda; daqui sai apenas o corpo. Cada secao e um
-// textarea (uma linha da daily por linha de texto) e o autosave grava em
-// /api/m/daily/day com debounce, sem autocomplete de @.
+// desenha o cabecalho e a borda; daqui sai apenas o corpo. O payload guarda a
+// data escolhida no inspetor ("" = hoje); cada secao e um textarea (uma linha
+// da daily por linha de texto) e o autosave grava em /api/m/daily/day com
+// debounce, sem autocomplete de @.
 
 import { h, api as request } from "/web/ui.js";
 
 const API = "/api/m/daily/day";
 const CSS_HREF = "/modules/daily/ui/global.css";
 const AUTOSAVE_MS = 600;
+const DAY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const WEEKDAYS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
 
 function ensureCss() {
@@ -31,6 +33,35 @@ function dayKey(date = new Date()) {
 
 function shortDay(date) {
   return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}`;
+}
+
+// Aceita somente YYYY-MM-DD real (descarta 2026-02-31 e anos fora do ISO).
+function parseDay(value) {
+  if (typeof value !== "string") return null;
+  const match = DAY_RE.exec(value);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]) - 1;
+  const day = Number(match[3]);
+  const parsed = new Date(year, month, day);
+  if (parsed.getFullYear() !== year || parsed.getMonth() !== month || parsed.getDate() !== day) {
+    return null;
+  }
+  return parsed;
+}
+
+function dateTitle(date) {
+  return date.toLocaleDateString("pt-BR", {
+    weekday: "long", day: "2-digit", month: "long", year: "numeric",
+  });
+}
+
+function dateHeader(date, isToday, today) {
+  const weekday = WEEKDAYS[date.getDay()];
+  const stamp = date.getFullYear() === today.getFullYear()
+    ? shortDay(date)
+    : `${shortDay(date)}/${date.getFullYear()}`;
+  return isToday ? `Hoje · ${weekday}, ${stamp}` : `${weekday}, ${stamp}`;
 }
 
 function sectionDefsFor(date) {
@@ -67,9 +98,13 @@ function clockHM(date) {
 
 function build(element, api) {
   ensureCss();
+  const payload = element && element.data && element.data.payload ? element.data.payload : {};
   const today = new Date();
-  const dateKey = dayKey(today);
-  const sectionDefs = sectionDefsFor(today);
+  const chosen = parseDay(payload.date);
+  const shownDay = chosen || today;
+  const isToday = dayKey(shownDay) === dayKey(today);
+  const dateKey = dayKey(shownDay);
+  const sectionDefs = sectionDefsFor(shownDay);
 
   let alive = true;
   let loadSeq = 0;
@@ -82,10 +117,8 @@ function build(element, api) {
 
   const dateNode = h("span", {
     class: "dw-date",
-    title: today.toLocaleDateString("pt-BR", {
-      weekday: "long", day: "2-digit", month: "long", year: "numeric",
-    }),
-  }, `Hoje · ${WEEKDAYS[today.getDay()]}, ${shortDay(today)}`);
+    title: dateTitle(shownDay),
+  }, dateHeader(shownDay, isToday, today));
 
   const statusBtn = h("button", {
     type: "button",
@@ -185,7 +218,7 @@ function build(element, api) {
 
   async function load() {
     const seq = ++loadSeq;
-    setStatus("loading", "carregando…", "Carregando a daily de hoje…");
+    setStatus("loading", "carregando…", `Carregando a daily de ${isToday ? "hoje" : shortDay(shownDay)}…`);
     renderLoading();
     try {
       const data = await request(`${API}?date=${encodeURIComponent(dateKey)}`);
@@ -244,8 +277,10 @@ function build(element, api) {
   // --- eventos do bloco -----------------------------------------------------
 
   // O corpo nao arrasta o canvas nem dispara os atalhos do palco; inputs,
-  // botoes e o link continuam funcionando normalmente.
+  // botoes e o link continuam funcionando normalmente. So o botao esquerdo
+  // seleciona: o direito fica livre para o pan do canvas.
   root.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
     e.stopPropagation();
     api.select();
   });
@@ -277,8 +312,49 @@ function build(element, api) {
   return root;
 }
 
-function normalize() {
-  return {};
+function normalize(payload) {
+  const date = payload && parseDay(payload.date) ? payload.date : "";
+  return { date };
+}
+
+// Inspetor: escolhe a data exibida. O input aceita o formato ISO do proprio
+// navegador; "Hoje" limpa o payload e volta ao dia atual.
+function inspector(element, api) {
+  const payload = element && element.data && element.data.payload ? element.data.payload : {};
+  const current = parseDay(payload.date) ? payload.date : "";
+  const dateInput = h("input", {
+    type: "date",
+    value: current,
+    "aria-label": "Data da daily",
+    "data-focus": "ext:daily-date",
+    onchange: () => {
+      const value = parseDay(dateInput.value) ? dateInput.value : "";
+      if (value === current) return;
+      api.update({ date: value }, { rerender: true, history: true });
+    },
+  });
+  const todayBtn = h("button", {
+    type: "button",
+    class: "cv-action",
+    disabled: !current,
+    "data-focus": "ext:daily-today",
+    title: "Voltar para a daily de hoje",
+    onclick: () => {
+      if (!current) return;
+      api.update({ date: "" }, { rerender: true, history: true });
+    },
+  }, h("span", null, "Hoje"));
+
+  return [
+    h("section", { class: "cv-insp-section" },
+      h("h3", { class: "cv-insp-label" }, "Daily"),
+      h("div", { class: "cv-group" },
+        h("label", { class: "cv-field" },
+          h("span", null, "Data"),
+          dateInput),
+        h("p", { class: "dw-insp-hint" }, "Em branco = hoje"),
+        todayBtn)),
+  ];
 }
 
 window.__easyworkCanvasExt = window.__easyworkCanvasExt || {};
@@ -288,9 +364,10 @@ window.__easyworkCanvasExt["daily"] = {
   icon: "note",
   w: 460,
   h: 380,
-  defaults: () => ({}),
+  group: "Dia a dia",
+  defaults: () => ({ date: "" }),
   normalize,
   build,
-  inspector: () => null,
+  inspector,
   onRemove: () => {},
 };

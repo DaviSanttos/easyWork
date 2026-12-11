@@ -2,7 +2,7 @@
 //
 // O canvas desenha o cabecalho e a borda; aqui fica so o corpo do bloco. Os
 // fluxos continuam morando no backend em /api/m/terminals; o payload do bloco
-// nao guarda estado (a lista e sempre a fonte da verdade).
+// guarda apenas o filtro "so fluxos rodando" (a lista e a fonte da verdade).
 
 import { h, api as request, ago, pill } from "/web/ui.js";
 
@@ -37,6 +37,10 @@ function infoOf(run) {
   if (status === "failed") return { key: "failed", label: "falhou", tone: "bad", running: false };
   if (status === "stopped") return { key: "stopped", label: "parado", tone: "", running: false };
   return { key: status || "idle", label: "parado", tone: "", running: false };
+}
+
+function isRunning(flow) {
+  return infoOf(flow && flow.run).running;
 }
 
 function statusTitle(run, info) {
@@ -79,6 +83,8 @@ function flowMeta(flow) {
 
 function build(element, api) {
   ensureCss();
+  const payload = element && element.data && element.data.payload ? element.data.payload : {};
+  const onlyRunning = payload.onlyRunning === true;
 
   let alive = true;
   let loaded = false;
@@ -102,9 +108,18 @@ function build(element, api) {
   // -- estados -------------------------------------------------------------
 
   const loading = h("div", { class: "sw-note" }, "Carregando scripts…");
-  const empty = h("div", { class: "sw-note sw-empty" },
-    h("p", null, "Nenhum script ainda."),
-    h("a", { class: "sw-link", href: "/scripts", "data-link": "" }, "Abrir Scripts"));
+  const emptyTitle = h("p");
+  const emptyLink = h("a", { class: "sw-link", href: "/scripts", "data-link": "" }, "Abrir Scripts");
+  const clearFilter = h("button", {
+    class: "sw-btn sw-clear",
+    type: "button",
+    onclick: (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      api.update({ onlyRunning: false }, { rerender: true, history: true });
+    },
+  }, "Mostrar todos");
+  const empty = h("div", { class: "sw-note sw-empty" }, emptyTitle, emptyLink, clearFilter);
   const errorTextEl = h("p", { class: "sw-error-text" });
   const retry = h("button", {
     class: "sw-btn sw-retry",
@@ -187,6 +202,18 @@ function build(element, api) {
     row.root.dataset.status = info.key;
   }
 
+  function visibleFlows() {
+    return onlyRunning ? flows.filter(isRunning) : flows;
+  }
+
+  function syncList() {
+    const shown = visibleFlows();
+    const nextOrder = shown.map((flow) => flow.id).join("|");
+    if (nextOrder === order) return;
+    order = nextOrder;
+    list.replaceChildren(...shown.map((flow) => rows.get(flow.id).root));
+  }
+
   function syncRows() {
     const seen = new Set();
     for (const flow of flows) {
@@ -203,15 +230,12 @@ function build(element, api) {
       row.root.remove();
       rows.delete(id);
     }
-    const nextOrder = flows.map((flow) => flow.id).join("|");
-    if (nextOrder !== order) {
-      order = nextOrder;
-      list.replaceChildren(...flows.map((flow) => rows.get(flow.id).root));
-    }
+    syncList();
   }
 
   function renderState() {
-    const showList = flows.length > 0;
+    const shown = visibleFlows();
+    const showList = shown.length > 0;
     const showError = !showList && !!error;
     const showEmpty = !showList && !error && loaded;
     const showLoading = !showList && !error && !loaded;
@@ -221,7 +245,15 @@ function build(element, api) {
     loading.hidden = !showLoading;
     stale.hidden = !(showList && !!error);
     if (showError) errorTextEl.textContent = error;
-    count.textContent = showList ? `${flows.length} ${flows.length === 1 ? "script" : "scripts"}` : "";
+    if (showEmpty) {
+      const filtered = onlyRunning && flows.length > 0;
+      emptyTitle.textContent = filtered ? "Nenhum fluxo rodando." : "Nenhum script ainda.";
+      emptyLink.hidden = filtered;
+      clearFilter.hidden = !filtered;
+    }
+    if (!showList) count.textContent = "";
+    else if (onlyRunning) count.textContent = `${shown.length} de ${flows.length} rodando`;
+    else count.textContent = `${flows.length} ${flows.length === 1 ? "script" : "scripts"}`;
   }
 
   function applyFlows(next) {
@@ -239,6 +271,7 @@ function build(element, api) {
     flows[index] = flow;
     const row = rows.get(flow.id);
     if (row) updateRow(row, flow);
+    syncList();
     renderState();
   }
 
@@ -319,6 +352,7 @@ function build(element, api) {
   document.addEventListener("visibilitychange", onVisibility);
 
   root.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
     e.stopPropagation();
     api.select();
   });
@@ -341,6 +375,30 @@ function build(element, api) {
   return root;
 }
 
+function normalize(payload) {
+  return { onlyRunning: !!(payload && payload.onlyRunning === true) };
+}
+
+// Inspetor: filtra a lista para os fluxos que estao rodando agora.
+function inspector(element, api) {
+  const payload = element && element.data && element.data.payload ? element.data.payload : {};
+  const only = payload.onlyRunning === true;
+  const toggle = h("button", {
+    type: "button",
+    class: "cv-switch-row",
+    role: "switch",
+    "aria-checked": only ? "true" : "false",
+    "data-focus": "ext:scripts-running",
+    onclick: () => api.update({ onlyRunning: !only }, { rerender: true, history: true }),
+  }, h("span", null, "Só fluxos rodando"), h("i", { class: "cv-switch", "aria-hidden": "true" }));
+
+  return [
+    h("section", { class: "cv-insp-section" },
+      h("h3", { class: "cv-insp-label" }, "Scripts"),
+      h("div", { class: "cv-group" }, toggle)),
+  ];
+}
+
 window.__easyworkCanvasExt = window.__easyworkCanvasExt || {};
 window.__easyworkCanvasExt["scripts"] = {
   label: "Scripts",
@@ -348,9 +406,10 @@ window.__easyworkCanvasExt["scripts"] = {
   icon: "terminal",
   w: 480,
   h: 380,
-  defaults: () => ({}),
-  normalize: (payload) => ({}),
+  group: "Ferramentas",
+  defaults: () => ({ onlyRunning: false }),
+  normalize,
   build,
-  inspector: () => null,
+  inspector,
   onRemove: () => {},
 };

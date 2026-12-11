@@ -1,0 +1,357 @@
+/* Pedidos de review: fila compacta de PRs dentro do canvas.
+ *
+ * O bloco herda a moldura do canvas; aqui ficam apenas os contadores, o botao
+ * de atualizar e as linhas. Tudo usa var(--cv-*), entao o tema claro/escuro
+ * acompanha sem regras duplicadas.
+ */
+
+.cv-ext-reviews .rv-root {
+  --rv-line: var(--cv-hairline, var(--line, rgba(127, 127, 127, 0.22)));
+  --rv-fill: var(--cv-fill-1, color-mix(in srgb, currentColor 5%, transparent));
+  --rv-fill-2: var(--cv-fill-2, color-mix(in srgb, currentColor 8%, transparent));
+  --rv-muted: var(--cv-text-2, var(--muted, color-mix(in srgb, currentColor 66%, transparent)));
+  --rv-gold: #f2c94c;
+  --rv-accent: var(--accent, #7c93ff);
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 2px 12px 10px;
+  overflow: hidden;
+  color: var(--cv-text, var(--text, currentColor));
+  font-family: var(--cv-font, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif);
+  font-size: var(--cv-t-small, 12px);
+  line-height: 1.35;
+  container-type: size;
+}
+
+.cv-ext-reviews .rv-root [hidden] {
+  display: none !important;
+}
+
+.rv-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* --- faixa de contadores -------------------------------------------------- */
+
+.cv-ext-reviews .rv-head {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 32px;
+  padding: 2px 0 6px;
+}
+
+.cv-ext-reviews .rv-counts {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.cv-ext-reviews .rv-count {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+  color: var(--rv-muted);
+  font-size: var(--cv-t-caption, 11px);
+  white-space: nowrap;
+}
+
+.cv-ext-reviews .rv-count strong {
+  font-size: var(--cv-t-body, 12px);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.cv-ext-reviews .rv-count-requested strong {
+  color: var(--rv-gold);
+}
+
+.cv-ext-reviews .rv-count-reviewed strong {
+  color: var(--cv-ok, var(--ok, #3ccf91));
+}
+
+.cv-ext-reviews .rv-refresh {
+  flex: 0 0 auto;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--rv-accent);
+  font: inherit;
+  font-size: var(--cv-t-caption, 11px);
+  font-weight: 550;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--cv-fast, 140ms) ease;
+}
+
+.cv-ext-reviews .rv-refresh:hover {
+  background: var(--rv-fill);
+}
+
+.cv-ext-reviews .rv-refresh:focus-visible,
+.cv-ext-reviews .rv-pr:focus-visible,
+.cv-ext-reviews .rv-retry:focus-visible {
+  outline: 2px solid var(--cv-ring, var(--rv-accent));
+  outline-offset: 1px;
+}
+
+/* --- corpo / estados ------------------------------------------------------ */
+
+.cv-ext-reviews .rv-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.cv-ext-reviews .rv-list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.cv-ext-reviews .rv-pr {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 5px 8px 5px 10px;
+  border-radius: 9px;
+  color: inherit;
+  text-decoration: none;
+  transition: background-color var(--cv-fast, 140ms) ease;
+}
+
+.cv-ext-reviews .rv-pr:hover {
+  background: var(--rv-fill);
+}
+
+/* Bolinha de CI na coluna da esquerda (so quando o GitHub informa o estado). */
+.cv-ext-reviews .rv-ci {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: var(--rv-muted);
+}
+
+.cv-ext-reviews .rv-ci.is-ok { background: var(--cv-ok, var(--ok, #3ccf91)); }
+.cv-ext-reviews .rv-ci.is-bad { background: var(--cv-danger, var(--bad, #f06a6a)); }
+.cv-ext-reviews .rv-ci.is-warn { background: var(--cv-warn, var(--warn, #f2c94c)); }
+
+.cv-ext-reviews .rv-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cv-ext-reviews .rv-line {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+}
+
+.cv-ext-reviews .rv-ref {
+  flex: 0 1 auto;
+  max-width: 44%;
+  overflow: hidden;
+  color: var(--rv-muted);
+  font-family: var(--cv-mono, ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace);
+  font-size: var(--cv-t-caption, 10.5px);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cv-ext-reviews .rv-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--cv-t-body, 12.5px);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cv-ext-reviews .rv-meta {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: var(--rv-muted);
+  font-size: var(--cv-t-caption, 10.5px);
+  white-space: nowrap;
+}
+
+.cv-ext-reviews .rv-author {
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cv-ext-reviews .rv-meta .pill {
+  padding: 0 5px;
+  font-size: 9.5px;
+}
+
+.cv-ext-reviews .rv-note {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 0;
+  padding: 16px 12px;
+  border-radius: var(--cv-r-plate, 12px);
+  background: var(--rv-fill);
+  box-shadow: inset 0 0 0 1px var(--rv-line);
+  color: var(--rv-muted);
+  text-align: center;
+}
+
+.cv-ext-reviews .rv-note p {
+  margin: 0;
+  color: var(--cv-text, currentColor);
+  font-size: var(--cv-t-body, 12.5px);
+  font-weight: 500;
+}
+
+.cv-ext-reviews .rv-error-text {
+  max-width: 92%;
+  margin: 0;
+  color: var(--cv-danger, var(--bad, #f06a6a));
+  font-size: var(--cv-t-small, 12px);
+  overflow-wrap: anywhere;
+}
+
+.cv-ext-reviews .rv-retry,
+.cv-ext-reviews .rv-stale-retry {
+  padding: 5px 9px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--rv-fill-2);
+  color: var(--cv-text, currentColor);
+  font: inherit;
+  font-size: var(--cv-t-caption, 11px);
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.cv-ext-reviews .rv-link {
+  color: var(--rv-accent);
+  font-size: var(--cv-t-caption, 11px);
+  font-weight: 550;
+  text-decoration: none;
+}
+
+.cv-ext-reviews .rv-link:hover {
+  text-decoration: underline;
+}
+
+.cv-ext-reviews .rv-stale {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 9px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--bad, #f06a6a) 12%, transparent);
+  color: var(--rv-muted);
+  font-size: var(--cv-t-caption, 10.5px);
+}
+
+.cv-ext-reviews .rv-stale-retry {
+  padding: 2px 0;
+  background: none;
+  color: var(--rv-accent);
+}
+
+/* Esqueleto de carregamento: mesmas alturas das linhas reais. */
+.cv-ext-reviews .rv-loading {
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 7px;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.cv-ext-reviews .rv-skel {
+  display: block;
+  height: 34px;
+  border-radius: 8px;
+  background: var(--rv-fill);
+  animation: rv-pulse 1.3s ease-in-out infinite;
+}
+
+.cv-ext-reviews .rv-skel:nth-child(2) { width: 88%; }
+.cv-ext-reviews .rv-skel:nth-child(3) { width: 94%; }
+.cv-ext-reviews .rv-skel:nth-child(4) { width: 78%; }
+.cv-ext-reviews .rv-skel:nth-child(5) { width: 90%; }
+
+@keyframes rv-pulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+/* --- inspetor ------------------------------------------------------------- */
+
+.rv-insp-link {
+  display: flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 0 10px;
+  color: var(--cv-accent, var(--accent));
+  font-size: var(--cv-t-small, 12px);
+  font-weight: 550;
+  text-decoration: none;
+}
+
+.rv-insp-link:hover {
+  background: var(--cv-fill-1, color-mix(in srgb, currentColor 6%, transparent));
+}
+
+.rv-insp-link:focus-visible {
+  outline: 2px solid var(--cv-ring, var(--accent));
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cv-ext-reviews .rv-skel {
+    animation: none;
+  }
+}

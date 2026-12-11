@@ -10,6 +10,9 @@ WIDGETS = {
     "daily": "daily",
     "do-apps": "do-apps",
     "terminals": "scripts",
+    "github-projects": "board",
+    "my-prs": "my-prs",
+    "pr-review": "reviews",
 }
 
 
@@ -29,6 +32,30 @@ class DashboardWidgetTests(unittest.TestCase):
         canvas = (ROOT / "modules" / "canvas" / "ui" / "main.js").read_text()
         self.assertIn("__easyworkCanvasExt", canvas)
         self.assertIn('element.type === "ext"', canvas)
+        self.assertIn("openInsertMenu", canvas)
+        self.assertIn("button === 2", canvas)
+        self.assertIn("SHORTCUT_GROUPS", canvas)
+        self.assertIn("cv-menu-head", canvas)
+
+    def test_do_apps_widget_variants(self):
+        js = (ROOT / "modules" / "do-apps" / "ui" / "global.js").read_text()
+        for kind in ("do-apps", "do-apps-logs", "do-apps-stats"):
+            self.assertIn(f'__easyworkCanvasExt["{kind}"]', js)
+        self.assertTrue((ROOT / "modules" / "do-apps" / "ui" / "ansi.js").is_file())
+        page = (ROOT / "modules" / "do-apps" / "ui" / "main.js").read_text()
+        self.assertIn('from "./ansi.js"', page)
+
+    def test_widgets_declare_menu_groups(self):
+        expected = {
+            "daily": "Dia a dia",
+            "terminals": "Ferramentas",
+            "github-projects": "GitHub",
+            "my-prs": "GitHub",
+            "pr-review": "Reviews",
+        }
+        for module, group in expected.items():
+            js = (ROOT / "modules" / module / "ui" / "global.js").read_text()
+            self.assertIn(f'group: "{group}"', js, module)
 
     def test_scripts_tab_renamed_from_terminals(self):
         manifest = json.loads((ROOT / "modules" / "terminals" / "manifest.json").read_text())

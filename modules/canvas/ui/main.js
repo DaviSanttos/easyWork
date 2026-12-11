@@ -100,26 +100,53 @@ const TYPE_META = {
 
 const TYPE_ORDER = ["note", "text", "kanban", "sheet", "frame", "ext", "draw", "shape"];
 
-const SHORTCUTS = [
-  ["1 2 3 4", "Selecionar, mão, caneta, borracha (V H P E)"],
-  ["5 6 7 8 9", "Retângulo, elipse, losango, linha, seta (R O G L A)"],
-  ["T N", "Texto / nota no cursor"],
-  ["Shift", "Formas: quadrado, círculo, 45°"],
-  ["Arrastar no vazio", "Seleção por área"],
-  ["Shift+clique", "Alternar na seleção"],
-  ["Ctrl+A", "Selecionar tudo"],
-  ["Ctrl+C / Ctrl+X", "Copiar / recortar"],
-  ["Ctrl+V", "Colar (texto vira nota)"],
-  ["Delete", "Excluir seleção"],
-  ["Ctrl+D", "Duplicar"],
-  ["Ctrl+Z", "Desfazer"],
-  ["Ctrl+Shift+Z", "Refazer"],
-  ["Ctrl+Y", "Refazer"],
-  ["Ctrl+S", "Salvar agora"],
-  ["Esc", "Voltar à seleção / desselecionar"],
-  ["Setas", "Mover 1px (Shift: 10px)"],
-  ["Ctrl+= / Ctrl+-", "Zoom"],
-  ["Espaço + arrastar", "Mover o canvas (ou ferramenta H)"],
+const SHORTCUT_GROUPS = [
+  {
+    title: "Navegação",
+    items: [
+      ["Espaço + arrastar", "Mover o canvas (ou ferramenta H)"],
+      ["Botão direito + arrastar", "Mover o canvas"],
+      ["Ctrl+= / Ctrl+-", "Zoom"],
+    ],
+  },
+  {
+    title: "Ferramentas",
+    items: [
+      ["1 2 3 4", "Selecionar, mão, caneta, borracha (V H P E)"],
+      ["5 6 7 8 9", "Retângulo, elipse, losango, linha, seta (R O G L A)"],
+      ["T N", "Texto / nota no cursor"],
+      ["Shift", "Formas: quadrado, círculo, 45°"],
+    ],
+  },
+  {
+    title: "Seleção",
+    items: [
+      ["Arrastar no vazio", "Seleção por área"],
+      ["Shift+clique", "Alternar na seleção"],
+      ["Ctrl+A", "Selecionar tudo"],
+      ["Esc", "Voltar à seleção / desselecionar"],
+    ],
+  },
+  {
+    title: "Edição",
+    items: [
+      ["Botão direito no vazio", "Adicionar elemento/widget"],
+      ["Setas", "Mover 1px (Shift: 10px)"],
+      ["Ctrl+C / Ctrl+X", "Copiar / recortar"],
+      ["Ctrl+V", "Colar (texto vira nota)"],
+      ["Delete", "Excluir seleção"],
+      ["Ctrl+D", "Duplicar"],
+      ["Ctrl+Z", "Desfazer"],
+      ["Ctrl+Shift+Z", "Refazer"],
+      ["Ctrl+Y", "Refazer"],
+    ],
+  },
+  {
+    title: "Arquivo",
+    items: [
+      ["Ctrl+S", "Salvar agora"],
+    ],
+  },
 ];
 
 let dispose = null;
@@ -855,6 +882,10 @@ export async function mount(el, ctx) {
     openGroups: new Set(),
     space: false,
     gesture: null,
+    rightPanMoved: false,
+    rightPanAt: 0,
+    insertAt: null,
+    insertOpenedAt: 0,
     disposed: false,
     tool: "select",
     style: loadStyle(),
@@ -1144,6 +1175,96 @@ export async function mount(el, ctx) {
       ["copy", "Duplicar", () => duplicateCanvas(canvas.id)],
       ["trash", "Excluir…", () => confirmDeleteCanvas(canvas.id), true],
     ]);
+  }
+
+  // Menu de insercao do botao direito: basicos + widgets registrados, agrupados
+  // pelo campo `group` do registro (widgets sem group caem em "Dashboard").
+  function insertMenuSections() {
+    const sections = [{
+      title: "Básico",
+      items: ["note", "text", "kanban", "sheet", "frame"].map((type) => ({
+        type,
+        label: TYPE_META[type].label,
+        icon: type,
+        color: TYPE_META[type].color,
+      })),
+    }];
+    const groups = new Map();
+    const registry = extRegistry();
+    for (const kind of Object.keys(registry)) {
+      const def = extDefinition(kind);
+      if (!def) continue;
+      const group = typeof def.group === "string" && def.group.trim() ? def.group.trim() : "Dashboard";
+      if (!groups.has(group)) groups.set(group, []);
+      groups.get(group).push({
+        kind,
+        label: extLabel(def, kind),
+        icon: extIconName(def),
+        color: extColor(def),
+      });
+    }
+    for (const [title, items] of groups) {
+      if (title !== "Dashboard") sections.push({ title, items });
+    }
+    if (groups.has("Dashboard")) sections.push({ title: "Dashboard", items: groups.get("Dashboard") });
+    return sections;
+  }
+
+  function openInsertMenu(clientX, clientY) {
+    if (!state.doc) return;
+    const at = toWorld(clientX, clientY);
+    const buttons = [];
+    const children = [];
+    for (const section of insertMenuSections()) {
+      if (!section.items.length) continue;
+      if (children.length) children.push(h("div", { class: "cv-menu-sep", role: "separator" }));
+      children.push(h("div", { class: "cv-menu-head", role: "presentation" }, section.title));
+      for (const item of section.items) {
+        const button = h("button", {
+          type: "button",
+          role: "menuitem",
+          tabindex: "-1",
+          class: "cv-menu-item",
+          onclick: () => {
+            closeMenu();
+            if (item.type) addElement(item.type, { at });
+            else addElement("ext", { kind: item.kind, at });
+            stage.focus({ preventScroll: true });
+          },
+        }, icon(item.icon, 16), h("span", null, item.label));
+        if (item.color) button.style.setProperty("--cv-mini", item.color);
+        buttons.push(button);
+        children.push(button);
+      }
+    }
+    if (!buttons.length) return;
+    closeMenu();
+    const node = h("div", {
+      class: "cv-menu cv-menu-insert", role: "menu", "aria-label": "Adicionar ao canvas",
+    }, ...children);
+    node.addEventListener("keydown", (e) => {
+      const index = buttons.indexOf(document.activeElement);
+      if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Home" || e.key === "End") {
+        e.preventDefault();
+        let next;
+        if (e.key === "Home") next = 0;
+        else if (e.key === "End") next = buttons.length - 1;
+        else if (e.key === "ArrowDown") next = index < 0 ? 0 : (index + 1) % buttons.length;
+        else next = index < 0 ? buttons.length - 1 : (index - 1 + buttons.length) % buttons.length;
+        buttons[next].focus();
+      } else if (e.key === "Escape" || e.key === "Tab") {
+        e.preventDefault();
+        closeMenu();
+        stage.focus({ preventScroll: true });
+      }
+      if (!(e.ctrlKey || e.metaKey)) e.stopPropagation();
+    });
+    shell.append(node);
+    const rect = shell.getBoundingClientRect();
+    node.style.left = `${clamp(clientX - rect.left, 8, Math.max(8, rect.width - node.offsetWidth - 8))}px`;
+    node.style.top = `${clamp(clientY - rect.top, 8, Math.max(8, rect.height - node.offsetHeight - 8))}px`;
+    menu = { node, anchorFor: () => null };
+    buttons[0].focus({ preventScroll: true });
   }
 
   // --- status/toast --------------------------------------------------------
@@ -2908,8 +3029,11 @@ export async function mount(el, ctx) {
       disclosure("stats", "Elementos", String(total), () => (total
         ? TYPE_ORDER.filter((type) => counts[type]).map((type) => valueRow(typeLabel(type), counts[type]))
         : [h("p", { class: "cv-empty-insp" }, "Nada no canvas ainda.")])),
-      disclosure("keys", "Atalhos de teclado", "", () => [h("dl", { class: "cv-keys" },
-        ...SHORTCUTS.map(([key, label]) => h("div", null, h("dt", null, h("kbd", null, key)), h("dd", null, label))))]),
+      disclosure("keys", "Atalhos de teclado", "", () => [h("div", { class: "cv-keys-groups" },
+        ...SHORTCUT_GROUPS.map((group) => h("section", { class: "cv-keys-group" },
+          h("h3", { class: "cv-keys-title" }, group.title),
+          h("dl", { class: "cv-keys" },
+            ...group.items.map(([key, label]) => h("div", null, h("dt", null, h("kbd", null, key)), h("dd", null, label)))))))]),
     ];
   }
 
@@ -3460,8 +3584,13 @@ export async function mount(el, ctx) {
   function startPan(e, fromEmpty) {
     if (!state.doc) return;
     e.preventDefault();
+    if (e.button === 2) {
+      state.rightPanMoved = false;
+      state.rightPanAt = 0;
+    }
     state.gesture = {
       mode: "pan",
+      button: e.button,
       startX: e.clientX,
       startY: e.clientY,
       viewX: state.doc.view.x,
@@ -3477,7 +3606,7 @@ export async function mount(el, ctx) {
     if (e.target.closest(".cv-stage-overlay")) return;
     if (!state.doc) return;
     if (!overlay.hidden && !overlay.classList.contains("cv-hint")) return;
-    if (e.button === 1) {
+    if (e.button === 1 || e.button === 2) {
       startPan(e, false);
       return;
     }
@@ -3490,7 +3619,7 @@ export async function mount(el, ctx) {
   }
 
   function onElementPointerDown(e, element, fromField = false) {
-    if (state.space || e.button === 1) {
+    if (state.space || e.button === 1 || e.button === 2) {
       e.stopPropagation();
       startPan(e, false);
       return;
@@ -3517,6 +3646,35 @@ export async function mount(el, ctx) {
       moved: false,
     };
     stage.classList.add("cv-moving");
+  }
+
+  // O palco nunca mostra o menu nativo. No vazio, o botao direito abre o menu
+  // de insercao; sobre um elemento, so bloqueia o menu do navegador.
+  function onStageContextMenu(e) {
+    e.preventDefault();
+    if (!e.target || !e.target.closest) return;
+    const blockedTarget = !!e.target.closest(
+      ".cv-el, .cv-menu, .cv-dock, .cv-toolbar, .cv-inspector, .cv-rail");
+    const gesture = state.gesture;
+    // O Chrome no Linux dispara contextmenu no mousedown. Se o pan de botao
+    // direito esta comecando, guarda o ponto e decide no pointerup: arrastou =
+    // nao abre; clique parado = abre o menu.
+    if (gesture && gesture.mode === "pan" && gesture.button === 2) {
+      if (!gesture.moved && !blockedTarget) state.insertAt = { x: e.clientX, y: e.clientY };
+      return;
+    }
+    if (state.insertOpenedAt && Date.now() - state.insertOpenedAt < 500) {
+      state.insertOpenedAt = 0;
+      return;
+    }
+    const dragStored = state.rightPanMoved && Date.now() - state.rightPanAt < 1000;
+    state.rightPanMoved = false;
+    state.rightPanAt = 0;
+    if (dragStored) return;
+    if (!state.doc) return;
+    if (!overlay.hidden && !overlay.classList.contains("cv-hint")) return;
+    if (blockedTarget) return;
+    openInsertMenu(e.clientX, e.clientY);
   }
 
   function onResizePointerDown(e, element) {
@@ -3739,7 +3897,26 @@ export async function mount(el, ctx) {
     if (g.mode === "pan") {
       const moved = g.moved;
       const deselect = g.deselect;
+      const button = g.button;
+      const insertAt = state.insertAt;
+      state.insertAt = null;
       gestureCleanup();
+      if (button === 2) {
+        state.rightPanMoved = moved;
+        state.rightPanAt = Date.now();
+        if (!moved) {
+          const at = insertAt || { x: e.clientX, y: e.clientY };
+          const target = document.elementFromPoint
+            ? document.elementFromPoint(at.x, at.y)
+            : null;
+          const blocked = !!(target && target.closest
+            && target.closest(".cv-el, .cv-menu, .cv-dock, .cv-toolbar, .cv-inspector, .cv-rail"));
+          if (!blocked && state.doc && (overlay.hidden || overlay.classList.contains("cv-hint"))) {
+            state.insertOpenedAt = Date.now();
+            openInsertMenu(at.x, at.y);
+          }
+        }
+      }
       if (moved) scheduleSave();
       else if (deselect) clearSelection();
       return;
@@ -3940,6 +4117,12 @@ export async function mount(el, ctx) {
       return;
     }
     if (document.querySelector(".modal-back")) return;
+    if (key === "Escape" && menu) {
+      e.preventDefault();
+      closeMenu();
+      stage.focus({ preventScroll: true });
+      return;
+    }
     if (key === "Escape" && closePops()) return;
     if (key === "Escape" && isEditableTarget(e.target)) {
       e.target.blur();
@@ -4275,8 +4458,13 @@ export async function mount(el, ctx) {
   function abortGesture() {
     const gesture = state.gesture;
     if (!gesture) return;
+    state.insertAt = null;
     const moved = gesture.moved;
     const mode = gesture.mode;
+    if (mode === "pan" && gesture.button === 2) {
+      state.rightPanMoved = moved;
+      state.rightPanAt = Date.now();
+    }
     gestureCleanup();
     if (DRAW_MODES.has(mode)) {
       if (mode === "marquee") afterSelection();
@@ -4292,6 +4480,7 @@ export async function mount(el, ctx) {
 
   stage.addEventListener("pointerdown", onStageCaptureDown, { capture: true, signal });
   stage.addEventListener("pointerdown", onStagePointerDown, { signal });
+  stage.addEventListener("contextmenu", onStageContextMenu, { signal });
   stage.addEventListener("pointermove", (e) => {
     state.pointer.x = e.clientX;
     state.pointer.y = e.clientY;

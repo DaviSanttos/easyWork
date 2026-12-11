@@ -1,7 +1,7 @@
 {
   "id": "terminals",
   "name": "Scripts",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Scripts/fluxos de comandos em sequencia: rode varios ao mesmo tempo, acompanhe os logs e controle tudo pelo canvas.",
   "permissions": [
     "terminal:run"
