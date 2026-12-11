@@ -1,9 +1,10 @@
-/* DO Apps: widget de favoritos no canvas.
+/* DO Apps: três widgets do canvas (lista, logs e estatísticas).
  *
  * Mesma linguagem dos outros blocos: tipografia do canvas, hairlines, raio
- * curto e muita informacao em pouco espaco. Todas as cores vem de var(--cv-*)
- * com fallback para as variaveis do tema, entao claro/escuro funcionam sem
- * duplicar regras.
+ * curto e muita informação em pouco espaço. Todas as cores vêm de var(--cv-*)
+ * com fallback para as variáveis do tema, então claro/escuro funcionam sem
+ * duplicar regras. O inspetor usa as classes do canvas (cv-field, cv-group,
+ * cv-switch-row) e só acrescenta o select e as notas.
  */
 
 .cv-ext-do-apps {
@@ -15,6 +16,8 @@
   --dap-text: var(--text, #e6edf3);
   --dap-muted: var(--cv-text-2, var(--muted, rgba(230, 237, 243, 0.62)));
   --dap-accent: var(--accent, #7c93ff);
+  --dap-ok: var(--ok, #3ccf91);
+  --dap-warn: var(--warn, #f5a524);
   --dap-danger: var(--cv-danger, var(--bad, #f06a6a));
 
   display: flex;
@@ -32,17 +35,23 @@
   line-height: 1.35;
 }
 
+.cv-ext-do-apps *,
+.cv-ext-do-apps *::before,
+.cv-ext-do-apps *::after {
+  box-sizing: border-box;
+}
+
 .cv-ext-do-apps [hidden] {
   display: none !important;
 }
 
-/* --- cabecalho compacto --------------------------------------------------- */
+/* --- cabeçalho compacto --------------------------------------------------- */
 
 .cv-ext-do-apps .do-apps-head {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   min-width: 0;
   padding: 4px 2px 6px;
   border-bottom: 1px solid var(--dap-line);
@@ -54,6 +63,16 @@
   font-weight: 600;
   letter-spacing: 0.01em;
   white-space: nowrap;
+}
+
+.cv-ext-do-apps .do-apps-scope {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--dap-fill);
+  color: var(--dap-muted);
+  font-size: 9.5px;
+  letter-spacing: 0.02em;
 }
 
 .cv-ext-do-apps .do-apps-state {
@@ -84,6 +103,12 @@
 .cv-ext-do-apps .do-apps-open:focus-visible {
   outline: 2px solid var(--cv-ring, var(--dap-accent));
   outline-offset: 1px;
+}
+
+.cv-ext-do-apps .do-apps-head .do-apps-btn {
+  flex: none;
+  padding: 2px 7px;
+  font-size: 10.5px;
 }
 
 /* --- corpo e estados ------------------------------------------------------ */
@@ -118,6 +143,12 @@
   font-size: 12px;
 }
 
+.cv-ext-do-apps .do-apps-msg-sub {
+  margin-top: -3px;
+  font-size: 11px;
+  opacity: 0.86;
+}
+
 .cv-ext-do-apps .do-apps-error .do-apps-msg {
   color: var(--dap-danger);
 }
@@ -127,6 +158,11 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+.cv-ext-do-apps .do-apps-actions .do-apps-open {
+  padding: 0;
+  font-size: 11px;
 }
 
 .cv-ext-do-apps .do-apps-btn {
@@ -144,6 +180,11 @@
 
 .cv-ext-do-apps .do-apps-btn:hover {
   background: var(--dap-fill-2);
+}
+
+.cv-ext-do-apps .do-apps-btn:disabled {
+  cursor: default;
+  opacity: 0.5;
 }
 
 .cv-ext-do-apps .do-apps-btn:focus-visible {
@@ -201,7 +242,7 @@
   to { background-position: -40% 0; }
 }
 
-/* --- lista de favoritos --------------------------------------------------- */
+/* --- lista de apps -------------------------------------------------------- */
 
 .cv-ext-do-apps .do-apps-list {
   display: flex;
@@ -323,16 +364,416 @@
   white-space: nowrap;
 }
 
-/* Em blocos baixos a lista rola e o cabecalho continua fixo. */
+.cv-ext-do-apps .do-apps-more {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 8px;
+  color: var(--dap-muted);
+  font-size: 10.5px;
+}
+
+.cv-ext-do-apps .do-apps-more a {
+  margin-left: auto;
+  color: var(--dap-accent);
+  text-decoration: none;
+}
+
+.cv-ext-do-apps .do-apps-more a:hover {
+  text-decoration: underline;
+}
+
+/* --- logs ----------------------------------------------------------------- */
+
+.cv-ext-do-apps .do-logs-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 5px 2px;
+  border-bottom: 1px solid var(--dap-line);
+}
+
+.cv-ext-do-apps .do-logs-tools .pill {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  line-height: 1.65;
+  text-transform: lowercase;
+}
+
+.cv-ext-do-apps .do-logs-meta {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dap-muted);
+  font-family: var(--dap-mono);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cv-ext-do-apps .do-logs-tools .do-apps-btn {
+  flex: none;
+  padding: 2px 7px;
+  font-size: 10.5px;
+}
+
+.cv-ext-do-apps .do-logs-status {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 23px;
+  padding: 4px 2px;
+  color: var(--dap-muted);
+  font-size: 10.5px;
+}
+
+.cv-ext-do-apps .do-logs-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+  color: var(--dap-muted);
+}
+
+.cv-ext-do-apps .do-logs-live.is-live {
+  color: var(--dap-ok);
+}
+
+.cv-ext-do-apps .do-logs-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--dap-ok);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--dap-ok) 16%, transparent);
+  animation: do-logs-pulse 1.6s ease-in-out infinite;
+}
+
+.cv-ext-do-apps .do-logs-updated,
+.cv-ext-do-apps .do-logs-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.cv-ext-do-apps .do-logs-trunc {
+  color: var(--dap-warn);
+  font-weight: 600;
+}
+
+.cv-ext-do-apps .do-logs-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.cv-ext-do-apps .do-logs-body .do-apps-panel,
+.cv-ext-do-apps .do-logs-panel {
+  margin: auto;
+  max-width: 420px;
+}
+
+.cv-ext-do-apps .do-logs-pre {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 8px 10px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--dap-line);
+  border-radius: 8px;
+  background: #07090d;
+  color: #c9d1e3;
+  font-family: var(--dap-mono);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  tab-size: 2;
+  scrollbar-width: thin;
+  scrollbar-color: #2a3344 transparent;
+}
+
+.cv-ext-do-apps .do-logs-pre:focus-visible {
+  outline: 2px solid var(--cv-ring, var(--dap-accent));
+  outline-offset: -2px;
+}
+
+.cv-ext-do-apps .do-logs-line {
+  display: block;
+  min-height: 1.5em;
+}
+
+.cv-ext-do-apps .do-logs-line.do-logs-err {
+  color: #ff9a9a;
+  background: rgba(240, 106, 106, 0.08);
+}
+
+.cv-ext-do-apps .do-logs-skel {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-height: 0;
+  padding: 12px;
+  border: 1px solid var(--dap-line);
+  border-radius: 8px;
+  background: #07090d;
+}
+
+.cv-ext-do-apps .do-logs-skel span {
+  display: block;
+  height: 9px;
+  border-radius: 5px;
+  background: linear-gradient(90deg, #121722 25%, #1b2230 50%, #121722 75%);
+  background-size: 200% 100%;
+  animation: do-apps-shimmer 1.4s linear infinite;
+}
+
+.cv-ext-do-apps .do-logs-skel span.w40 { width: 40%; }
+.cv-ext-do-apps .do-logs-skel span.w50 { width: 50%; }
+.cv-ext-do-apps .do-logs-skel span.w60 { width: 60%; }
+.cv-ext-do-apps .do-logs-skel span.w70 { width: 70%; }
+.cv-ext-do-apps .do-logs-skel span.w80 { width: 80%; }
+.cv-ext-do-apps .do-logs-skel span.w90 { width: 90%; }
+
+@keyframes do-logs-pulse {
+  0%, 100% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--dap-ok) 16%, transparent); }
+  50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--dap-ok) 6%, transparent); }
+}
+
+/* --- estatísticas --------------------------------------------------------- */
+
+.cv-ext-do-apps .do-stats-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+  min-height: 0;
+  padding: 8px 2px 3px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--dap-fill-2) transparent;
+}
+
+.cv-ext-do-apps .do-stats-body::-webkit-scrollbar {
+  width: 9px;
+}
+
+.cv-ext-do-apps .do-stats-body::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: var(--dap-fill-2);
+  background-clip: content-box;
+}
+
+.cv-ext-do-apps .do-stats-counters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  flex: none;
+}
+
+.cv-ext-do-apps .do-stats-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: var(--dap-fill);
+}
+
+.cv-ext-do-apps .do-stats-num {
+  font-size: 21px;
+  font-weight: 650;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.cv-ext-do-apps .do-stats-card.is-ok .do-stats-num {
+  color: var(--dap-ok);
+}
+
+.cv-ext-do-apps .do-stats-card.is-accent .do-stats-num {
+  color: var(--dap-accent);
+}
+
+.cv-ext-do-apps .do-stats-card.is-bad .do-stats-num {
+  color: var(--dap-danger);
+}
+
+.cv-ext-do-apps .do-stats-card.is-muted .do-stats-num {
+  color: var(--dap-text);
+}
+
+.cv-ext-do-apps .do-stats-label {
+  overflow: hidden;
+  color: var(--dap-muted);
+  font-size: 10px;
+  letter-spacing: 0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cv-ext-do-apps .do-stats-chart {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: stretch;
+  gap: 10px;
+  min-height: 124px;
+  padding: 10px 10px 7px;
+  border-radius: 9px;
+  background: var(--dap-fill);
+}
+
+.cv-ext-do-apps .do-stats-col {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  height: 100%;
+}
+
+.cv-ext-do-apps .do-stats-value {
+  flex: none;
+  color: var(--dap-text);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.cv-ext-do-apps .do-stats-track {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: flex-end;
+  width: 100%;
+  max-width: 36px;
+  min-height: 48px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--dap-text) 7%, transparent);
+}
+
+.cv-ext-do-apps .do-stats-bar {
+  width: 100%;
+  border-radius: 6px;
+  background: var(--dap-muted);
+  transition: height 220ms ease;
+}
+
+.cv-ext-do-apps .do-stats-bar.is-ok {
+  background: var(--dap-ok);
+}
+
+.cv-ext-do-apps .do-stats-bar.is-accent {
+  background: var(--dap-accent);
+}
+
+.cv-ext-do-apps .do-stats-bar.is-bad {
+  background: var(--dap-danger);
+}
+
+.cv-ext-do-apps .do-stats-bar.is-muted {
+  background: color-mix(in srgb, var(--dap-text) 42%, transparent);
+}
+
+.cv-ext-do-apps .do-stats-label {
+  flex: none;
+  text-align: center;
+  line-height: 1.2;
+}
+
+.cv-ext-do-apps .do-stats-col .do-stats-label {
+  font-size: 9.5px;
+  white-space: normal;
+}
+
+.cv-ext-do-apps .do-stats-foot {
+  flex: none;
+  margin: 0;
+  color: var(--dap-muted);
+  font-size: 10px;
+  text-align: center;
+}
+
+/* --- inspetor ------------------------------------------------------------- */
+
+.cv-inspector .do-apps-field > span {
+  flex: none;
+}
+
+.cv-inspector .do-apps-select {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 26px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: right;
+  text-overflow: ellipsis;
+  outline: none;
+  cursor: pointer;
+}
+
+.cv-inspector .do-apps-select:hover {
+  background: var(--cv-fill-1, rgba(127, 127, 127, 0.07));
+}
+
+.cv-inspector .do-apps-select:focus {
+  background: var(--panel);
+  box-shadow: 0 0 0 2px var(--cv-ring, var(--accent));
+}
+
+.cv-inspector .do-apps-select:disabled {
+  color: var(--cv-text-2, var(--muted));
+  cursor: default;
+  opacity: 0.7;
+}
+
+.cv-inspector .do-apps-select option {
+  color: var(--text);
+  background: var(--panel);
+}
+
+.cv-inspector .do-apps-insp-note {
+  margin: 0;
+  padding: 5px 10px 6px;
+  color: var(--cv-text-2, var(--muted));
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+
+.cv-inspector .do-apps-insp-note:empty {
+  display: none;
+}
+
+/* --- movimento reduzido --------------------------------------------------- */
 
 @media (prefers-reduced-motion: reduce) {
-  .cv-ext-do-apps .do-apps-skel {
+  .cv-ext-do-apps .do-apps-skel,
+  .cv-ext-do-apps .do-logs-skel span,
+  .cv-ext-do-apps .do-logs-dot {
     animation: none;
   }
 
   .cv-ext-do-apps .do-apps-row,
   .cv-ext-do-apps .do-apps-btn,
-  .cv-ext-do-apps .do-apps-open {
+  .cv-ext-do-apps .do-apps-open,
+  .cv-ext-do-apps .do-stats-bar {
     transition: none;
   }
 }

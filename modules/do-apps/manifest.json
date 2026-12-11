@@ -1,8 +1,8 @@
 {
   "id": "do-apps",
   "name": "DigitalOcean Apps",
-  "version": "0.3.0",
-  "description": "Acompanha apps no App Platform da DigitalOcean: deploy em andamento, ultima build, falhas, favoritos, logs de build/deploy/run e um widget de favoritos dentro do canvas.",
+  "version": "0.4.0",
+  "description": "Acompanha apps no App Platform da DigitalOcean: deploy em andamento, ultima build, falhas, favoritos e logs de build/deploy/run. No canvas oferece widgets de favoritos, logs coloridos por app/deployment e estatisticas do parque de apps.",
   "permissions": ["do:read-apps"],
   "config": [
     {
