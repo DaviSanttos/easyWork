@@ -616,6 +616,40 @@
   color: var(--cv-danger);
 }
 
+/* Menu de insercao do botao direito: secoes de basicos e widgets. */
+.cv-menu-insert {
+  min-width: 220px;
+  max-width: 280px;
+  max-height: calc(100% - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.cv-menu-insert .cv-menu-item .cv-ico {
+  flex: none;
+  color: color-mix(in srgb, var(--cv-mini, currentColor) 62%, var(--text));
+}
+
+.cv-menu-head {
+  padding: 8px 10px 4px;
+  color: var(--cv-text-2);
+  font-size: var(--cv-t-caption);
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  user-select: none;
+}
+
+.cv-menu-insert .cv-menu-head:first-child {
+  padding-top: 4px;
+}
+
+.cv-menu-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--cv-hairline);
+}
+
 .cv-shell .cv-menu-item:is(:hover, :focus) {
   background: var(--accent);
   color: var(--cv-on-accent);
@@ -2030,6 +2064,29 @@
   margin: 0;
   padding: 8px 10px 10px;
   font-size: var(--cv-t-small);
+}
+
+.cv-keys-groups {
+  display: flex;
+  flex-direction: column;
+}
+
+.cv-keys-group + .cv-keys-group {
+  border-top: 1px solid var(--cv-hairline);
+}
+
+.cv-keys-title {
+  margin: 0;
+  padding: 10px 10px 0;
+  color: var(--cv-text-2);
+  font-size: var(--cv-t-caption);
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.cv-keys-group:first-child .cv-keys-title {
+  padding-top: 4px;
 }
 
 .cv-keys div {
