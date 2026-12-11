@@ -1,8 +1,8 @@
 {
   "id": "github-projects",
   "name": "GitHub Projects",
-  "version": "0.1.0",
-  "description": "Mostra as views salvas do Project do time, com o filtro que o GitHub aplica.",
+  "version": "0.2.0",
+  "description": "Mostra as views salvas do Project do time, com o filtro que o GitHub aplica, e um widget de contagens por status dentro do canvas.",
   "permissions": [
     "github:read-projects"
   ],
@@ -19,6 +19,7 @@
     }
   ],
   "backend": "backend.py",
+  "global": "ui/global.js",
   "submodules": [
     {
       "id": "views",
